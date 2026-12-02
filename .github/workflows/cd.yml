@@ -1,0 +1,28 @@
+name: CD
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deployment instructions
+        run: |
+          echo "Release: $GITHUB_REF_NAME"
+          echo "Production host: PythonAnywhere"
+          echo "Pull the verified release and reload the web application."
+
+      - name: Check production availability
+        run: |
+          curl --fail --retry 5 https://yradwan.pythonanywhere.com/

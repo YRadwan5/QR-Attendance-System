@@ -1,4 +1,5 @@
-# QR Attendance System
+# QR Attendance System 
+![CI](https://github.com/YRadwan5/QR-Attendance-System/actions/workflows/ci.yml/badge.svg)
 Python web application implementing US-01 through US-15 from the supplied story map and stories. English responsive UI; SQLite persists data automatically. Python 3.11–3.13 recommended.
 
 ## Windows setup (PowerShell)

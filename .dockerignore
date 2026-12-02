@@ -1,0 +1,16 @@
+.git
+.github
+.idea
+.venv
+**/.venv
+**/__pycache__
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/.env*
+**/*.log
+**/test*
+.pytest_cache
+.ruff_cache
+.coverage
+docs

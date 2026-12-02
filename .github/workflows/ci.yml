@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: qr_attendance
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install pytest pytest-cov httpx ruff
+
+      - name: Lint
+        run: ruff check --select E9,F63,F7,F82 app.py test_app.py
+
+      - name: Run tests and coverage
+        run: python -m pytest test_app.py --cov=app --cov-report=term-missing
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t qr-attendance .
+
+      - name: Smoke test
+        run: |
+          docker run -d -p 8000:8000 --name app -e ADMIN_PASSWORD=CIOnlyTestPassword123! qr-attendance
+          curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://localhost:8000/
+
+      - name: Container logs
+        if: always()
+        run: docker logs app || true
