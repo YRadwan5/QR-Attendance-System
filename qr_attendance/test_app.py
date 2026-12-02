@@ -24,7 +24,15 @@ class Flow(unittest.TestCase):
         self.assertIn('Saved successfully',action(teacher,'enroll',course=1,student='S1'))
         self.assertIn('Duplicate',action(teacher,'enroll',course=1,student='S1'))
         self.assertIn('Saved successfully',action(teacher,'session',course=1,minutes=15))
-        qr=teacher.get('/qr/1'); self.assertEqual(qr.status_code,200); self.assertEqual(other.get('/qr/1').status_code,403)
+        with db() as c:
+            c.execute(
+                "UPDATE sessions SET token=? WHERE id=?",
+                ("TestAttendanceSession2026ABCDEFGHIJK1234567", 1)
+            )
+
+        qr = teacher.get('/qr/1')
+        self.assertEqual(qr.status_code, 200)
+        self.assertEqual(other.get('/qr/1').status_code, 403)
         self.assertIn('Attendance recorded successfully',action(student,'checkin',files={'image':('qr.png',qr.content,'image/png')}))
         with db() as c: token=c.execute('SELECT token FROM sessions WHERE id=1').fetchone()[0]; original=c.execute('SELECT recorded FROM attendance').fetchone()[0]
         self.assertIn('already recorded',action(student,'checkin',token=token)); self.assertIn('Present',student.get('/').text)
