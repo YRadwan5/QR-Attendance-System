@@ -32,7 +32,7 @@ class Flow(unittest.TestCase):
         self.assertIn('Invalid QR',action(student,'checkin',token='bad')); self.assertIn('Access denied',action(student,'course',name='bad',code='bad'))
         self.assertIn('Invalid request',student.post('/action',data={'action':'profile','name':'bad'}).text)
         self.assertIn('Saved successfully',action(teacher,'end',session=1)); self.assertIn('ended or expired',action(student,'checkin',token=token))
-        self.assertIn('Saved successfully',action(teacher,'session',course=1,minutes=15)); self.assertIn('Saved successfully',action(teacher,'end',session=2)); self.assertIn('Saved successfully',action(student,'correction',session=2,reason='Camera failed'))
+        self.assertIn('Saved successfully',action(teacher,'session',course=1,minutes=15)); self.assertIn('Saved successfully',action(teacher,'end',session=2)); self.assertIn('Correction request submitted successfully.',action(student,'correction',session=2,reason='Camera failed'))
         self.assertIn('access denied',action(other,'decide',correction=1,decision='approved',note='no'))
         self.assertIn('Saved successfully',action(teacher,'decide',correction=1,decision='approved',note='Verified'))
         self.assertIn('approved',student.get('/').text); self.assertIn('Present',teacher.get('/export/1').text); self.assertEqual(other.get('/export/1').status_code,403)
