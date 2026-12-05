@@ -98,3 +98,81 @@ accuracy, and administrative account management.
 
 These improvements support the reliability and usability
 of the QR Attendance System.
+
+
+## 8. Feedback-to-Story Traceability
+
+| Feedback ID | Jira Story | Improvement | Commit | Implementation Date |
+| --- | --- | --- | --- | --- |
+| F01 | GG-6 | Fix mobile QR image upload | 1a2e4fc | 2026-11-26 |
+| F02 | GG-14 | Restrict correction requests to absent students | 4249d98 | 2026-11-26 |
+| F03 | Admin Enhancement | Add controlled user deletion | 1a2e4fc | 2026-11-26 |
+
+## 9. Implementation Evidence
+
+### F01 - Mobile QR Upload
+
+Related Story: GG-6 - Scan QR code
+
+Commit: 1a2e4fc
+
+Implementation Date: November 26, 2026
+
+https://github.com/YRadwan5/QR-Attendance-System/commit/1a2e4fc
+
+### F02 - Attendance Correction
+
+Related Story: GG-14 - Request attendance correction
+
+Commit: 4249d98
+
+Implementation Date: November 26, 2026
+
+https://github.com/YRadwan5/QR-Attendance-System/commit/4249d98
+
+### F03 - Administrator User Deletion
+
+Related Area: Account and Access Management
+
+Commit: 1a2e4fc
+
+Implementation Date: November 26, 2026
+
+https://github.com/YRadwan5/QR-Attendance-System/commit/1a2e4fc
+
+## 10. Verification Summary
+
+All three improvements have corresponding implementation
+commits in the GitHub repository.
+
+The final CI pipeline completed successfully with:
+
+- Ruff lint: Passed
+- Integration tests: 1 passed
+- Code coverage: 86%
+- Gherkin acceptance tests: 5 passed
+- Docker build and smoke test: Passed
+
+These results confirm overall CI success.
+Feature-specific usability checks are separate.
+
+## 11. Feedback and Sprint Records
+
+The feedback scenarios represent simulated user
+perspectives based on actual development issues.
+
+Implementation commits are dated November 26, 2026.
+
+Jira story links provide traceability between the
+identified issues and related functionality.
+
+Sprint 4 delivery attribution requires confirmation
+against the actual sprint execution dates.
+
+## 12. Conclusion
+
+Three development issues resulted in implemented
+improvements to mobile usability, attendance correction,
+and administrative account management.
+
+The improvements are traceable to actual GitHub commits.
