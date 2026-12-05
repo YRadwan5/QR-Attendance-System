@@ -3,14 +3,17 @@
 
 ## Project: QR Attendance System
 
-## Scrum Team Structure
+## 1. Team Structure
 
-| Team Member | GitHub Username | Role |
+| Member | GitHub Username | Primary Role |
 | --- | --- | --- |
+| Youssef | YRadwan5 | Developer / CI-CD |
 | Omar | omar-ghazaily | Product Owner |
 | Mohamed Saied | BrBr0 | Scrum Master |
+| Amr | amrrr2 | Developer |
+| Momen | momenayman696-dotcom | Developer |
 
-## Role Distribution Across Sprints
+## 2. Actual Role Distribution
 
 | Sprint | Product Owner | Scrum Master |
 | --- | --- | --- |
@@ -19,35 +22,64 @@
 | Sprint 3 | Omar | Mohamed Saied |
 | Sprint 4 | Omar | Mohamed Saied |
 
-## Product Owner Responsibilities
+## 3. Simulated Role Rotation Model
 
-- Define and prioritize the product backlog.
-- Clarify user stories and acceptance criteria.
+The following table illustrates the proposed
+Scrum role rotation model for four sprints.
+
+| Sprint | Product Owner | Scrum Master |
+| --- | --- | --- |
+| Sprint 1 | Omar | Mohamed Saied |
+| Sprint 2 | Omar | Mohamed Saied |
+| Sprint 3 | Mohamed Saied | Omar |
+| Sprint 4 | Mohamed Saied | Omar |
+
+## 4. Product Owner Responsibilities
+
+- Manage and prioritize the product backlog.
+- Define user stories and acceptance criteria.
 - Communicate product requirements.
-- Evaluate delivered features against requirements.
+- Validate delivered functionality.
+- Maximize product value.
 
-## Scrum Master Responsibilities
+## 5. Scrum Master Responsibilities
 
-- Facilitate Scrum activities.
+- Facilitate Scrum events.
+- Monitor sprint progress.
+- Help resolve team impediments.
 - Support sprint planning and retrospectives.
-- Monitor team progress using Jira.
-- Help identify and resolve impediments.
-- Encourage collaboration between team members.
+- Encourage continuous improvement.
 
-## Role Rotation
+## 6. Developer Responsibilities
 
-The Product Owner and Scrum Master roles remained
-consistent throughout the four sprints.
+- Implement application functionality.
+- Develop and execute automated tests.
+- Review code and pull requests.
+- Maintain project documentation.
+- Support deployment and integration.
 
-Role rotation was not implemented during Sprint 3
-and is identified as an improvement opportunity
-for future projects.
+## 7. CI/CD Responsibilities
 
-## Team Contributions
+- Maintain GitHub Actions workflows.
+- Monitor lint and automated test results.
+- Maintain code coverage above 80%.
+- Verify Docker builds.
+- Manage release tags.
+- Verify application availability.
 
-All five team members have recorded contributions
-in the GitHub repository.
+## 8. Role Rotation Objectives
 
-## Repository
+- Distribute leadership responsibilities.
+- Improve cross-functional collaboration.
+- Develop Scrum leadership experience.
+- Reduce dependency on individual members.
+- Improve team understanding of Agile practices.
 
-https://github.com/YRadwan5/QR-Attendance-System
+## 9. Continuous Improvement
+
+Role rotation is identified as an improvement
+opportunity for future sprint execution.
+
+The simulated rotation model demonstrates how
+Product Owner and Scrum Master responsibilities
+can be exchanged beginning in Sprint 3.
