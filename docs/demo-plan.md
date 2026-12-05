@@ -41,7 +41,7 @@ Live Application:
 https://yradwan.pythonanywhere.com
 
 Jira Board:
-Add final Jira board URL here.
+https://rrr775888.atlassian.net/jira/software/projects/GG/boards/2/timeline
 
 ## Team Preparation
 
