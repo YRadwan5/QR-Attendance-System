@@ -33,6 +33,11 @@ jobs:
 
       - name: Run tests and coverage
         run: python -m pytest test_app.py --cov=app --cov-report=term-missing
+      - name: Install Gherkin testing dependency
+        run: python -m pip install pytest-bdd
+
+      - name: Run Gherkin acceptance tests
+        run: python -m pytest test_gherkin.py -v
 
   docker:
     needs: test
