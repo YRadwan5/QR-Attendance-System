@@ -1,48 +1,2538 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR Attendance</title><link rel="stylesheet" href="/static/style.css"></head><body><header><b>QR / Attendance</b><span>{{ u.role|title if u else 'Student attendance platform' }}</span></header><main>
-{% macro action(name) %}<input type="hidden" name="csrf" value="{{u.csrf}}"><input type="hidden" name="action" value="{{name}}">{% endmacro %}
-{% macro course_select() %}<select name="course" required>{% for c in courses %}<option value="{{c.id}}">{{c.code}} — {{c.name}}</option>{% endfor %}</select>{% endmacro %}
-{% if msg %}<div role="alert" class="notice {{'error' if error else ''}}">{{msg}}</div>{% endif %}
-{% if not u %}<h1>Welcome</h1><p>Sign in to manage or record attendance.</p><div class="grid"><section><h2>Sign in</h2><form method="post" action="/auth"><input type="hidden" name="action" value="login"><label>Email or student ID<input name="email" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form></section><section><h2>Register as student</h2><form method="post" action="/auth"><input type="hidden" name="action" value="register"><label>Full name<input name="name" required></label><label>Email<input name="email" type="email" required></label><label>Student ID<input name="student_id" required></label><label>Password (10+ characters)<input name="password" type="password" minlength="10" required></label><button>Create account</button></form></section></div>
-{% else %}<div class="top"><div><h1>{{u.name}}</h1><p>{{u.email}} · {{u.role|title}}</p></div><form method="post" action="/action">{{action('logout')}}<button class="secondary">Sign out</button></form></div>
-{% if u.role=='admin' %}<div class="grid"><section><h2>Create account</h2><form method="post" action="/action">{{action('create_user')}}<label>Role<select name="role"><option>instructor</option><option>student</option></select></label><label>Name<input name="name" required></label><label>Email<input name="email" type="email" required></label><label>Student ID (students only)<input name="student_id"></label><label>Password<input name="password" type="password" minlength="10" required></label><button>Create user</button></form></section><section><h2>Users</h2><div class="scroll"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>ID</th><th>Actions</th></tr>{% for x in users %}<tr><td>{{x.name}}</td><td>{{x.email}}</td><td>{{x.role}}</td><td>{{x.student_id or '—'}}</td>
+<!doctype html>
+<html lang="en">
 
-<td>
-    {% if x.role != 'admin' %}
-    <form method="post"
-          action="/action"
-          onsubmit="return confirm('Permanently delete this user and associated data?');">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>QR Attendance System</title>
+    <link rel="stylesheet" href="/static/style.css?v=5">
+</head>
 
-        {{action('delete_user')}}
+<body>
 
-        <input type="hidden"
-               name="user_id"
-               value="{{x.id}}">
+<header>
+    <b>QR / Attendance</b>
+    <span>
+        {{ u.role|title if u else 'Student attendance platform' }}
+    </span>
+</header>
 
-        {% if x.role == 'instructor' %}
-        <label>Transfer courses to:</label>
+<main>
 
-        <select name="replacement_id">
-            <option value="">Select instructor</option>
+    {# ==============================================
+       COMMON MACROS
+       ============================================== #}
 
-            {% for teacher in users %}
-                {% if teacher.role == 'instructor' and teacher.id != x.id %}
-                    <option value="{{teacher.id}}">
-                        {{teacher.name}}
-                    </option>
-                {% endif %}
+    {% macro action(name) %}
+        <input type="hidden" name="csrf" value="{{ u.csrf }}">
+        <input type="hidden" name="action" value="{{ name }}">
+    {% endmacro %}
+
+    {% macro select_option(value, label, is_selected=false) %}
+        {% if is_selected %}
+            <option value="{{ value }}" selected>
+                {{ label }}
+            </option>
+        {% else %}
+            <option value="{{ value }}">
+                {{ label }}
+            </option>
+        {% endif %}
+    {% endmacro %}
+
+    {% macro submit_button(label, enabled=true) %}
+        {% if enabled %}
+            <button type="submit">
+                {{ label }}
+            </button>
+        {% else %}
+            <button type="submit" disabled>
+                {{ label }}
+            </button>
+        {% endif %}
+    {% endmacro %}
+
+    {% macro course_select() %}
+        <select name="course" required>
+            {% for c in courses %}
+                <option value="{{ c.id }}">
+                    {{ c.code }} — {{ c.name }}
+                </option>
+            {% else %}
+                <option value="">
+                    No courses available
+                </option>
             {% endfor %}
         </select>
+    {% endmacro %}
+
+    {% macro preserve_user_filters() %}
+        <input type="hidden" name="user_search" value="{{ user_search }}">
+        <input type="hidden" name="user_role" value="{{ user_role }}">
+        <input type="hidden" name="user_group" value="{{ user_group }}">
+        <input type="hidden" name="user_page" value="{{ user_page }}">
+    {% endmacro %}
+
+    {% macro preserve_audit_filters() %}
+        <input type="hidden" name="audit_search" value="{{ audit_search }}">
+        <input type="hidden" name="audit_action" value="{{ audit_action }}">
+        <input type="hidden" name="audit_date" value="{{ audit_date }}">
+        <input type="hidden" name="audit_page" value="{{ audit_page }}">
+    {% endmacro %}
+
+    {% macro preserve_roster_filters(current_course) %}
+        {% for course_id, state in roster_pagination.items() %}
+            {% if course_id != current_course %}
+                <input type="hidden"
+                       name="roster_search_{{ course_id }}"
+                       value="{{ state.search }}">
+
+                <input type="hidden"
+                       name="roster_group_{{ course_id }}"
+                       value="{{ state.group }}">
+
+                <input type="hidden"
+                       name="roster_page_{{ course_id }}"
+                       value="{{ state.page }}">
+            {% endif %}
+        {% endfor %}
+    {% endmacro %}
+
+
+    {# ==============================================
+       NOTIFICATIONS
+       ============================================== #}
+
+    {% if msg %}
+        <div role="alert"
+             class="notice {{ 'error' if error else '' }}">
+            {{ msg }}
+        </div>
+    {% endif %}
+
+
+    <!-- ==============================================
+         LOGIN PAGE
+         ============================================== -->
+
+    {% if not u %}
+
+        <h1>Welcome</h1>
+
+        <p>
+            Sign in to manage or record attendance.
+        </p>
+
+        <div class="grid">
+
+            <section>
+
+                <h2>Sign in</h2>
+
+                <form method="post" action="/auth">
+
+                    <input type="hidden" name="action" value="login">
+
+                    <label>
+                        Email or Student ID
+
+                        <input name="email"
+                               maxlength="150"
+                               required
+                               autocomplete="username">
+                    </label>
+
+                    <label>
+                        Password
+
+                        <input name="password"
+                               type="password"
+                               maxlength="128"
+                               required
+                               autocomplete="current-password">
+                    </label>
+
+                    <button type="submit">
+                        Sign in
+                    </button>
+
+                </form>
+
+                <p>
+                    Contact your administrator
+                    if you need an account.
+                </p>
+
+            </section>
+
+        </div>
+
+    {% else %}
+
+
+        <!-- ==========================================
+             USER HEADER
+             ========================================== -->
+
+        <div class="top">
+
+            <div>
+
+                <h1>{{ u.name }}</h1>
+
+                <p>
+
+                    {% if u.role == 'student'
+                          and u.email.endswith('@accounts.invalid') %}
+
+                        {{ u.student_id }}
+
+                    {% else %}
+
+                        {{ u.email }}
+
+                    {% endif %}
+
+                    · {{ u.role|title }}
+
+                    {% if u.role == 'student' %}
+
+                        · {{ u.group_code or 'Group not assigned' }}
+
+                    {% endif %}
+
+                </p>
+
+            </div>
+
+            <form method="post" action="/action">
+
+                {{ action('logout') }}
+
+                <button type="submit" class="secondary">
+                    Sign out
+                </button>
+
+            </form>
+
+        </div>
+
+
+        <!-- ==========================================
+             ADMIN DASHBOARD
+             ========================================== -->
+
+        {% if u.role == 'admin' %}
+
+            {% set user_query = {
+                'user_search': user_search,
+                'user_role': user_role,
+                'user_group': user_group,
+                'user_page': user_page
+            } %}
+
+            {% set audit_query = {
+                'audit_search': audit_search,
+                'audit_action': audit_action,
+                'audit_date': audit_date,
+                'audit_page': audit_page
+            } %}
+
+            {% set admin_query = {
+                'user_search': user_search,
+                'user_role': user_role,
+                'user_group': user_group,
+                'user_page': user_page,
+                'audit_search': audit_search,
+                'audit_action': audit_action,
+                'audit_date': audit_date,
+                'audit_page': audit_page
+            } %}
+
+            {% set admin_action_url =
+                '/action?' ~ (admin_query|urlencode)
+            %}
+
+            <div class="grid">
+
+
+                <!-- CREATE ACCOUNT -->
+
+                <section>
+
+                    <h2>Create Account</h2>
+
+                    <form id="create-account"
+                          method="post"
+                          action="{{ admin_action_url }}">
+
+                        {{ action('create_user') }}
+
+                        <label>
+                            Role
+
+                            <select name="role" required>
+
+                                <option value="instructor">
+                                    Instructor
+                                </option>
+
+                                <option value="student">
+                                    Student
+                                </option>
+
+                            </select>
+
+                        </label>
+
+                        <label>
+                            Full Name
+
+                            <input name="name"
+                                   maxlength="100"
+                                   required>
+                        </label>
+
+                        <label>
+                            Email
+
+                            <input name="email"
+                                   type="email"
+                                   maxlength="150"
+                                   required>
+                        </label>
+
+                        <label class="student-field">
+                            Student ID
+
+                            <input name="student_id"
+                                   maxlength="60">
+                        </label>
+
+                        <label class="student-field">
+                            Group
+
+                            <input name="group"
+                                   maxlength="8"
+                                   placeholder="1-2"
+                                   pattern="G?[1-9][0-9]{0,2}-[1-9][0-9]{0,2}">
+                        </label>
+
+                        <label>
+                            Password
+
+                            <input name="password"
+                                   type="password"
+                                   minlength="10"
+                                   maxlength="128"
+                                   autocomplete="new-password"
+                                   required>
+                        </label>
+
+                        <button type="submit">
+                            Create Account
+                        </button>
+
+                    </form>
+
+                </section>
+
+
+                <!-- USER MANAGEMENT -->
+
+                <section class="user-management"
+                         id="user-management">
+
+                    <h2>User Management</h2>
+
+                    <form method="get"
+                          action="/#user-management">
+
+                        {{ preserve_audit_filters() }}
+
+                        <div class="filters">
+
+                            <label>
+                                Search
+
+                                <input id="user-search"
+                                       name="user_search"
+                                       type="search"
+                                       maxlength="150"
+                                       value="{{ user_search }}"
+                                       placeholder="ID, name or email">
+                            </label>
+
+                            <label>
+                                Role
+
+                                <select id="role-filter"
+                                        name="user_role">
+
+                                    {% for role_value, role_label in [
+                                        ('', 'All Users'),
+                                        ('student', 'Students'),
+                                        ('instructor', 'Instructors'),
+                                        ('admin', 'Administrators')
+                                    ] %}
+
+                                        {{ select_option(
+                                            role_value,
+                                            role_label,
+                                            user_role == role_value
+                                        ) }}
+
+                                    {% endfor %}
+
+                                </select>
+
+                            </label>
+
+                            <label>
+                                Group
+
+                                <select id="group-filter"
+                                        name="user_group">
+
+                                    {{ select_option(
+                                        '',
+                                        'All Groups',
+                                        not user_group
+                                    ) }}
+
+                                    {{ select_option(
+                                        'unassigned',
+                                        'Unassigned Students',
+                                        user_group == 'unassigned'
+                                    ) }}
+
+                                    {% for g in user_groups %}
+
+                                        {{ select_option(
+                                            g.group_code,
+                                            g.group_code,
+                                            user_group == g.group_code
+                                        ) }}
+
+                                    {% endfor %}
+
+                                </select>
+
+                            </label>
+
+                        </div>
+
+                        <button type="submit">
+                            Search
+                        </button>
+
+                        <a href="/?{{ audit_query|urlencode }}#user-management">
+                            Clear Filters
+                        </a>
+
+                        <p>
+                            Total matching users: {{ user_total }}
+                            · Showing {{ users|length }} users
+                        </p>
+
+                        <div class="audit-pagination">
+
+                            {% if user_page > 1 %}
+
+                                <button type="submit"
+                                        name="user_page"
+                                        value="{{ user_page - 1 }}">
+                                    Previous
+                                </button>
+
+                            {% else %}
+
+                                <button type="button" disabled>
+                                    Previous
+                                </button>
+
+                            {% endif %}
+
+                            <span>
+                                Page {{ user_page }} of {{ user_pages }}
+                            </span>
+
+                            {% if user_page < user_pages %}
+
+                                <button type="submit"
+                                        name="user_page"
+                                        value="{{ user_page + 1 }}">
+                                    Next
+                                </button>
+
+                            {% else %}
+
+                                <button type="button" disabled>
+                                    Next
+                                </button>
+
+                            {% endif %}
+
+                        </div>
+
+                    </form>
+
+
+                    <!-- USER TABLE -->
+
+                    <div class="scroll">
+
+                        <table>
+
+                            <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Student ID / Account ID</th>
+                                <th>Group</th>
+                                <th>Actions</th>
+                            </tr>
+                            </thead>
+
+                            <tbody>
+
+                            {% for x in users %}
+
+                                <tr class="user-row"
+                                    data-role="{{ x.role }}"
+                                    data-group="{{ x.group_code or 'unassigned' }}"
+                                    data-search="{{ x.name }} {{ x.email }} {{ x.student_id or '' }} {{ x.id }}">
+
+                                    <td>{{ x.name }}</td>
+
+                                    <td>{{ x.email }}</td>
+
+                                    <td>{{ x.role|title }}</td>
+
+                                    <td>
+                                        {{ x.student_id or '—' }}
+                                        / {{ x.id }}
+                                    </td>
+
+                                    <td>
+                                        {{ x.group_code or '—' }}
+                                    </td>
+
+                                    <td>
+
+                                        {% if x.role != 'admin' %}
+
+                                            <details class="edit-account">
+
+                                                <summary>
+                                                    Edit Account
+                                                </summary>
+
+                                                <form method="post"
+                                                      action="{{ admin_action_url }}">
+
+                                                    {{ action('edit_user') }}
+
+                                                    <input type="hidden"
+                                                           name="user_id"
+                                                           value="{{ x.id }}">
+
+                                                    <label>
+                                                        Name
+
+                                                        <input name="name"
+                                                               value="{{ x.name }}"
+                                                               maxlength="100"
+                                                               required>
+                                                    </label>
+
+                                                    <label>
+                                                        Email
+
+                                                        <input name="email"
+                                                               type="email"
+                                                               value="{{ x.email }}"
+                                                               maxlength="150"
+                                                               required>
+                                                    </label>
+
+                                                    {% if x.role == 'student' %}
+
+                                                        <label>
+                                                            Student ID
+
+                                                            <input name="student_id"
+                                                                   value="{{ x.student_id or '' }}"
+                                                                   maxlength="60"
+                                                                   required>
+                                                        </label>
+
+                                                        <label>
+                                                            Group
+
+                                                            <input name="group"
+                                                                   value="{{ x.group_code }}"
+                                                                   maxlength="8"
+                                                                   placeholder="1-2"
+                                                                   pattern="G?[1-9][0-9]{0,2}-[1-9][0-9]{0,2}"
+                                                                   required>
+                                                        </label>
+
+                                                    {% endif %}
+
+                                                    <label>
+                                                        New Password (Optional)
+
+                                                        <input name="password"
+                                                               type="password"
+                                                               minlength="10"
+                                                               maxlength="128"
+                                                               autocomplete="new-password">
+                                                    </label>
+
+                                                    <button type="submit">
+                                                        Save Changes
+                                                    </button>
+
+                                                </form>
+
+                                            </details>
+
+                                            <form method="post"
+                                                  action="{{ admin_action_url }}"
+                                                  data-confirm="Permanently delete this user and associated data?">
+
+                                                {{ action('delete_user') }}
+
+                                                <input type="hidden"
+                                                       name="user_id"
+                                                       value="{{ x.id }}">
+
+                                                {% if x.role == 'instructor' %}
+
+                                                    <label>
+                                                        Transfer courses if needed
+
+                                                        <select name="replacement_id">
+
+                                                            <option value="">
+                                                                Select Instructor
+                                                            </option>
+
+                                                            {% for teacher in replacement_teachers %}
+
+                                                                {% if teacher.role == 'instructor' and teacher.id != x.id %}
+
+                                                                    <option value="{{ teacher.id }}">
+                                                                        {{ teacher.name }}
+                                                                    </option>
+
+                                                                {% endif %}
+
+                                                            {% endfor %}
+
+                                                        </select>
+
+                                                    </label>
+
+                                                {% endif %}
+
+                                                <button type="submit"
+                                                        class="danger">
+                                                    Delete
+                                                </button>
+
+                                            </form>
+
+                                        {% else %}
+
+                                            Protected Account
+
+                                        {% endif %}
+
+                                    </td>
+
+                                </tr>
+
+                            {% else %}
+
+                                <tr>
+                                    <td colspan="6">
+                                        No matching users found.
+                                    </td>
+                                </tr>
+
+                            {% endfor %}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </section>
+
+
+                <!-- ACTIVITY LOG -->
+
+                <section class="activity-log"
+                         id="activity-log">
+
+                    <h2>Activity Log</h2>
+
+                    <p>
+                        Review account activity,
+                        administrative operations,
+                        instructor actions and security events.
+                    </p>
+
+                    <p>
+                        Activity records are retained for
+                        90 days and older records are removed
+                        automatically.
+                    </p>
+
+                    <form method="get"
+                          action="/#activity-log">
+
+                        {{ preserve_user_filters() }}
+
+                        <div class="filters">
+
+                            <label>
+                                Search User or Target
+
+                                <input type="search"
+                                       name="audit_search"
+                                       maxlength="100"
+                                       value="{{ audit_search }}"
+                                       placeholder="Name or account ID">
+                            </label>
+
+                            <label>
+                                Operation
+
+                                <select name="audit_action">
+
+                                    {{ select_option(
+                                        '',
+                                        'All Operations',
+                                        not audit_action
+                                    ) }}
+
+                                    {% for operation in audit_actions %}
+
+                                        {{ select_option(
+                                            operation.action,
+                                            operation.action|replace('_', ' ')|title,
+                                            audit_action == operation.action
+                                        ) }}
+
+                                    {% endfor %}
+
+                                </select>
+
+                            </label>
+
+                            <label>
+                                Date (Cairo Time)
+
+                                <input type="date"
+                                       name="audit_date"
+                                       value="{{ audit_date }}">
+                            </label>
+
+                        </div>
+
+                        <button type="submit">
+                            Search
+                        </button>
+
+                        <a href="/?{{ user_query|urlencode }}#activity-log">
+                            Clear Filters
+                        </a>
+
+                        <p>
+                            Total activities: {{ audit_total }}
+                            · Showing {{ audit_rows|length }} records
+                        </p>
+
+                        <div class="scroll">
+
+                            <table>
+
+                                <thead>
+                                <tr>
+                                    <th>Log ID</th>
+                                    <th>User</th>
+                                    <th>Role</th>
+                                    <th>Operation</th>
+                                    <th>Target</th>
+                                    <th>Date &amp; Time</th>
+                                </tr>
+                                </thead>
+
+                                <tbody>
+
+                                {% for log in audit_rows %}
+
+                                    <tr>
+
+                                        <td>{{ log.id }}</td>
+
+                                        <td>
+                                            {{ log.actor_name }}
+
+                                            {% if log.actor_id is not none %}
+                                                (#{{ log.actor_id }})
+                                            {% endif %}
+                                        </td>
+
+                                        <td>
+                                            {{ log.actor_role|title }}
+                                        </td>
+
+                                        <td>
+                                            {{ log.action|replace('_', ' ')|title }}
+                                        </td>
+
+                                        <td>
+                                            {{ log.target or '—' }}
+                                        </td>
+
+                                        <td>
+                                            {{ log.created|stamp }}
+                                        </td>
+
+                                    </tr>
+
+                                {% else %}
+
+                                    <tr>
+                                        <td colspan="6">
+                                            No activities found.
+                                        </td>
+                                    </tr>
+
+                                {% endfor %}
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+                        <div class="audit-pagination">
+
+                            {% if audit_page > 1 %}
+
+                                <button type="submit"
+                                        name="audit_page"
+                                        value="{{ audit_page - 1 }}">
+                                    Previous
+                                </button>
+
+                            {% else %}
+
+                                <button type="button" disabled>
+                                    Previous
+                                </button>
+
+                            {% endif %}
+
+                            <span>
+                                Page {{ audit_page }} of {{ audit_pages }}
+                            </span>
+
+                            {% if audit_page < audit_pages %}
+
+                                <button type="submit"
+                                        name="audit_page"
+                                        value="{{ audit_page + 1 }}">
+                                    Next
+                                </button>
+
+                            {% else %}
+
+                                <button type="button" disabled>
+                                    Next
+                                </button>
+
+                            {% endif %}
+
+                        </div>
+
+                    </form>
+
+                </section>
+
+            </div>
+
+
+        <!-- ==========================================
+             INSTRUCTOR DASHBOARD
+             ========================================== -->
+
+        {% elif u.role == 'instructor' %}
+
+            {% set instructor_action_url =
+                '/action?' ~ (roster_query|urlencode)
+            %}
+
+            <div class="grid">
+
+
+                <!-- CREATE COURSE -->
+
+                <section>
+
+                    <h2>Create Course</h2>
+
+                    <form method="post"
+                          action="{{ instructor_action_url }}">
+
+                        {{ action('course') }}
+
+                        <label>
+                            Course Name
+
+                            <input name="name"
+                                   maxlength="100"
+                                   required>
+                        </label>
+
+                        <label>
+                            Course Code
+
+                            <input name="code"
+                                   maxlength="40"
+                                   required>
+                        </label>
+
+                        <label>
+                            Co-Instructors (Optional)
+
+                            <select name="instructors"
+                                    multiple
+                                    size="4">
+
+                                {% for t in teachers %}
+
+                                    <option value="{{ t.id }}">
+                                        {{ t.name }} — {{ t.email }}
+                                    </option>
+
+                                {% endfor %}
+
+                            </select>
+
+                        </label>
+
+                        <p>
+                            Select multiple instructors
+                            to share this course.
+                        </p>
+
+                        <button type="submit">
+                            Create Course
+                        </button>
+
+                    </form>
+
+                </section>
+
+
+                <!-- INDIVIDUAL STUDENT ENROLLMENT -->
+
+                <section>
+
+                    <h2>Enroll Student</h2>
+
+                    <form method="post"
+                          action="{{ instructor_action_url }}"
+                          class="student-enrollment-form">
+
+                        {{ action('enroll') }}
+
+                        <label>
+                            Course
+
+                            {{ course_select() }}
+                        </label>
+
+                        <label>
+                            Student ID or Email
+
+                            <input name="student"
+                                   maxlength="150"
+                                   placeholder="Enter Student ID"
+                                   autocomplete="off"
+                                   required>
+                        </label>
+
+                        <button type="button"
+                                class="secondary"
+                                data-student-lookup>
+
+                            Find Student
+
+                        </button>
+
+                        <p class="enrollment-status"
+                           data-enrollment-status
+                           role="status"
+                           aria-live="polite">
+                        </p>
+
+                        <div class="new-student-fields"
+                             data-new-student-fields
+                             hidden>
+
+                            <h3>New Student Account</h3>
+
+                            <label>
+                                Full Name
+
+                                <input type="text"
+                                       name="name"
+                                       placeholder="Student full name"
+                                       maxlength="100"
+                                       disabled>
+                            </label>
+
+                            <label>
+                                Group
+
+                                <input type="text"
+                                       name="group"
+                                       placeholder="G1-2"
+                                       maxlength="8"
+                                       pattern="[Gg]?[1-9][0-9]{0,2}-[1-9][0-9]{0,2}"
+                                       disabled>
+                            </label>
+
+                            <p class="import-note">
+
+                                A student account will be
+                                created automatically.
+
+                                The default password is the
+                                Student ID followed by @Sis.
+
+                            </p>
+
+                        </div>
+
+                        <button type="submit"
+                                data-enroll-submit
+                                disabled>
+
+                            Add Student
+
+                        </button>
+
+                        <noscript>
+
+                            <p>
+                                Enable JavaScript to search
+                                for students.
+                            </p>
+
+                        </noscript>
+
+                    </form>
+
+                </section>
+
+
+                <!-- BULK STUDENT IMPORT -->
+
+                <section class="student-import-section">
+
+                    <h2>Import Students from Excel</h2>
+
+                    <p>
+
+                        Upload an Excel file containing
+                        student names, IDs and groups.
+
+                        Missing student accounts will be
+                        created automatically.
+
+                    </p>
+
+                    <form method="post"
+                          action="/student-import/preview"
+                          enctype="multipart/form-data"
+                          class="student-import-form">
+
+                        <input type="hidden"
+                               name="csrf"
+                               value="{{ u.csrf }}">
+
+                        <label>
+                            Course
+
+                            {{ course_select() }}
+                        </label>
+
+                        <label>
+                            Excel File
+
+                            <input type="file"
+                                   name="file"
+                                   accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                                   required>
+                        </label>
+
+                        <p class="import-note">
+
+                            XLSX files only · Maximum 1.4 MB
+                            · Up to 1000 students.
+
+                            Column order does not matter.
+                            Header rows are optional.
+
+                        </p>
+
+                        <button type="submit"
+                                data-import-preview>
+
+                            Preview Excel File
+
+                        </button>
+
+                        <p class="import-status"
+                           data-import-status
+                           role="status"
+                           aria-live="polite">
+                        </p>
+
+
+                        <!-- COLUMN MAPPING -->
+
+                        <div class="import-mapping"
+                             data-import-mapping
+                             hidden>
+
+                            <h3>Worksheet &amp; Columns</h3>
+
+                            <p class="import-note">
+
+                                Columns are detected automatically.
+
+                                Change the selection if necessary,
+                                then preview the file again.
+
+                            </p>
+
+                            <label>
+                                Worksheet
+
+                                <select name="sheet">
+
+                                    <option value="">
+                                        Automatic worksheet
+                                    </option>
+
+                                </select>
+                            </label>
+
+                            <label>
+                                First Row
+
+                                <select name="has_header">
+
+                                    <option value="auto">
+                                        Detect Automatically
+                                    </option>
+
+                                    <option value="true">
+                                        Contains Column Headers
+                                    </option>
+
+                                    <option value="false">
+                                        Contains Student Data
+                                    </option>
+
+                                </select>
+                            </label>
+
+                            <div class="import-column-grid">
+
+                                <label>
+                                    Student ID Column
+
+                                    <select name="map_student_id">
+
+                                        <option value="">
+                                            Select column
+                                        </option>
+
+                                    </select>
+                                </label>
+
+                                <label>
+                                    Student Name Column
+
+                                    <select name="map_name">
+
+                                        <option value="">
+                                            Select column
+                                        </option>
+
+                                    </select>
+                                </label>
+
+                                <label>
+                                    Group Column
+
+                                    <select name="map_group">
+
+                                        <option value="">
+                                            Select column
+                                        </option>
+
+                                    </select>
+                                </label>
+
+                            </div>
+
+                            <button type="submit"
+                                    class="secondary">
+
+                                Apply Selection &amp; Preview
+
+                            </button>
+
+                        </div>
+
+
+                        <!-- IMPORT PREVIEW -->
+
+                        <div class="import-results"
+                             data-import-results
+                             hidden>
+
+                            <h3>Import Preview</h3>
+
+                            <div class="import-summary"
+                                 data-import-summary
+                                 role="status"
+                                 aria-live="polite">
+                            </div>
+
+                            <p class="import-note">
+
+                                Existing accounts, passwords
+                                and assigned groups will not
+                                be changed.
+
+                                Invalid and duplicate rows
+                                will be skipped.
+
+                            </p>
+
+                            <div class="import-table-wrapper">
+
+                                <table class="import-preview-table">
+
+                                    <thead>
+
+                                    <tr>
+                                        <th>Excel Row</th>
+                                        <th>Student ID</th>
+                                        <th>Student Name</th>
+                                        <th>Group</th>
+                                        <th>Action</th>
+                                        <th>Warnings</th>
+                                    </tr>
+
+                                    </thead>
+
+                                    <tbody data-import-table-body>
+                                    </tbody>
+
+                                </table>
+
+                            </div>
+
+                            <ul class="import-errors"
+                                data-import-errors>
+                            </ul>
+
+                            <button type="button"
+                                    data-import-confirm
+                                    disabled>
+
+                                Import Students
+
+                            </button>
+
+                        </div>
+
+                        <noscript>
+
+                            <p>
+                                Enable JavaScript to import
+                                students from Excel.
+                            </p>
+
+                        </noscript>
+
+                    </form>
+
+                </section>
+
+
+                <!-- START WEEK -->
+
+                <section>
+
+                    <h2>Start Weekly Session</h2>
+
+                    <form method="post"
+                          action="{{ instructor_action_url }}">
+
+                        {{ action('week') }}
+
+                        <label>
+                            Course
+
+                            {{ course_select() }}
+                        </label>
+
+                        <label>
+                            Attendance Policy
+
+                            <select name="restrict_group">
+
+                                <option value="0" selected>
+                                    Allow Students From Any Group
+                                </option>
+
+                                <option value="1">
+                                    Assigned Group Only
+                                </option>
+
+                            </select>
+
+                        </label>
+
+                        {{ submit_button(
+                            'Start Next Week',
+                            courses|length > 0
+                        ) }}
+
+                    </form>
+
+                </section>
+
+
+                <!-- START GROUP QR -->
+
+                <section>
+
+                    <h2>Start Group QR</h2>
+
+                    <form method="post"
+                          action="{{ instructor_action_url }}">
+
+                        {{ action('session') }}
+
+                        <label>
+                            Course
+
+                            {{ course_select() }}
+                        </label>
+
+                        <label>
+                            Group (G + Numbers)
+
+                            <input name="group"
+                                   placeholder="1-2"
+                                   maxlength="8"
+                                   pattern="G?[1-9][0-9]{0,2}-[1-9][0-9]{0,2}"
+                                   required>
+                        </label>
+
+                        <label>
+                            Duration (Minutes)
+
+                            <input type="number"
+                                   name="minutes"
+                                   value="15"
+                                   min="1"
+                                   max="180"
+                                   step="1"
+                                   required>
+                        </label>
+
+                        <label>
+                            Attendance Policy
+
+                            <select name="restrict_group">
+
+                                <option value="0" selected>
+                                    Allow Students From Any Group
+                                </option>
+
+                                <option value="1">
+                                    Assigned Group Only
+                                </option>
+
+                            </select>
+
+                        </label>
+
+                        <p>
+                            Weekly restrictions apply to
+                            all group QR codes.
+                        </p>
+
+                        {{ submit_button(
+                            'Start Group QR',
+                            courses|length > 0
+                        ) }}
+
+                    </form>
+
+                </section>
+
+            </div>
+
+
+            <!-- ======================================
+                 WEEKLY SESSIONS
+                 ====================================== -->
+
+            <h2>Weekly Sessions</h2>
+
+            <div class="grid">
+
+                {% for w in weeks %}
+
+                    <section>
+
+                        <h3>
+                            {{ w.code }} · Session {{ w.number }}
+                        </h3>
+
+                        <p>
+                            {{ w.created|stamp }}
+                        </p>
+
+                        <p>
+                            Status:
+
+                            {% if w.closed is none %}
+                                Open
+                            {% else %}
+                                Finished
+                            {% endif %}
+                        </p>
+
+                        <p>
+                            Attendance Policy:
+
+                            {% if w.restrict_group %}
+                                Assigned Groups Only
+                            {% else %}
+                                Any Group By Default
+                            {% endif %}
+                        </p>
+
+                        {% if w.closed is none %}
+
+                            <form method="post"
+                                  action="{{ instructor_action_url }}"
+                                  data-confirm="Finish the entire week? Remaining students will be marked absent.">
+
+                                {{ action('finish_week') }}
+
+                                <input type="hidden"
+                                       name="week"
+                                       value="{{ w.id }}">
+
+                                <button type="submit"
+                                        class="danger">
+
+                                    Finish Entire Week
+
+                                </button>
+
+                            </form>
+
+                        {% endif %}
+
+                        {% for s in sessions if s.week == w.id %}
+
+                            <div class="group-session">
+
+                                <h4>
+                                    {{ s.group_code or 'Legacy Session' }}
+                                </h4>
+
+                                <p>
+                                    Expires: {{ s.expires|stamp }}
+                                </p>
+
+                                <p>
+
+                                    {% if s.restrict_group or s.week_restrict_group %}
+
+                                        Assigned Group Only
+
+                                    {% else %}
+
+                                        Any Group
+
+                                    {% endif %}
+
+                                </p>
+
+                                {% if s.active and s.expires > now and w.closed is none %}
+
+                                    <img class="qr live-qr"
+                                         data-url="/qr/{{ s.id }}"
+                                         data-expires="{{ s.expires }}"
+                                         alt="Session QR Code"
+                                         hidden>
+
+                                    <p class="qr-timer"
+                                       aria-live="off">
+
+                                        Loading session...
+
+                                    </p>
+
+                                    <form method="post"
+                                          action="{{ instructor_action_url }}">
+
+                                        {{ action('end') }}
+
+                                        <input type="hidden"
+                                               name="session"
+                                               value="{{ s.id }}">
+
+                                        <button type="submit"
+                                                class="secondary">
+
+                                            Stop Group QR
+
+                                        </button>
+
+                                    </form>
+
+                                {% else %}
+
+                                    <p>Stopped / Expired</p>
+
+                                {% endif %}
+
+                            </div>
+
+                        {% else %}
+
+                            <p>No group QR codes created yet.</p>
+
+                        {% endfor %}
+
+                    </section>
+
+                {% else %}
+
+                    <p>No weekly sessions yet.</p>
+
+                {% endfor %}
+
+            </div>
+
+
+            <!-- ======================================
+                 COURSES AND REPORTS
+                 ====================================== -->
+
+            <h2>Courses &amp; Reports</h2>
+
+            <div class="grid">
+
+                {% for c in courses %}
+
+                    <section>
+
+                        <h3>
+                            {{ c.code }} — {{ c.name }}
+                        </h3>
+
+                        <h4>Instructors</h4>
+
+                        <ul>
+
+                            {% for t in members if t.course == c.id %}
+
+                                <li>
+                                    {{ t.name }}
+                                </li>
+
+                            {% endfor %}
+
+                        </ul>
+
+                        <form method="post"
+                              action="{{ instructor_action_url }}">
+
+                            {{ action('share') }}
+
+                            <input type="hidden"
+                                   name="course"
+                                   value="{{ c.id }}">
+
+                            <label>
+                                Add Co-Instructor
+
+                                <select name="instructor" required>
+
+                                    {% for t in teachers %}
+
+                                        <option value="{{ t.id }}">
+                                            {{ t.name }} — {{ t.email }}
+                                        </option>
+
+                                    {% else %}
+
+                                        <option value="">
+                                            No instructors available
+                                        </option>
+
+                                    {% endfor %}
+
+                                </select>
+
+                            </label>
+
+                            {{ submit_button(
+                                'Share Course',
+                                teachers|length > 0
+                            ) }}
+
+                        </form>
+
+                        <form method="post"
+                              action="{{ instructor_action_url }}"
+                              data-confirm="Remove this course from your account? If you are the last instructor, ALL associated course data will be permanently deleted.">
+
+                            {{ action('delete_course') }}
+
+                            <input type="hidden"
+                                   name="course"
+                                   value="{{ c.id }}">
+
+                            <button type="submit"
+                                    class="danger">
+
+                                Remove Course
+
+                            </button>
+
+                        </form>
+
+
+                        <!-- CLASS ROSTER -->
+
+                        {% set rp = roster_pagination[c.id] %}
+
+                        <h4 id="roster-{{ c.id }}">
+                            Class Roster
+                        </h4>
+
+                        <form method="get"
+                              action="/#roster-{{ c.id }}">
+
+                            {{ preserve_roster_filters(c.id) }}
+
+                            <div class="filters">
+
+                                <label>
+                                    Search Students
+
+                                    <input type="search"
+                                           name="roster_search_{{ c.id }}"
+                                           maxlength="150"
+                                           value="{{ rp.search }}"
+                                           placeholder="ID, name or email">
+                                </label>
+
+                                <label>
+                                    Group
+
+                                    <select name="roster_group_{{ c.id }}">
+
+                                        {{ select_option(
+                                            '',
+                                            'All Groups',
+                                            not rp.group
+                                        ) }}
+
+                                        {{ select_option(
+                                            'unassigned',
+                                            'Unassigned Students',
+                                            rp.group == 'unassigned'
+                                        ) }}
+
+                                        {% for g in rp.groups %}
+
+                                            {{ select_option(
+                                                g.group_code,
+                                                g.group_code,
+                                                rp.group == g.group_code
+                                            ) }}
+
+                                        {% endfor %}
+
+                                    </select>
+
+                                </label>
+
+                            </div>
+
+                            <button type="submit"
+                                    name="roster_page_{{ c.id }}"
+                                    value="1">
+
+                                Search
+
+                            </button>
+
+                            <p>
+
+                                Total matching students: {{ rp.total }}
+
+                                · Showing
+
+                                {{ roster
+                                    |selectattr('course', 'equalto', c.id)
+                                    |list
+                                    |length }}
+
+                                students
+
+                            </p>
+
+                            <div class="audit-pagination">
+
+                                {% if rp.page > 1 %}
+
+                                    <button type="submit"
+                                            name="roster_page_{{ c.id }}"
+                                            value="{{ rp.page - 1 }}">
+
+                                        Previous
+
+                                    </button>
+
+                                {% else %}
+
+                                    <button type="button" disabled>
+                                        Previous
+                                    </button>
+
+                                {% endif %}
+
+                                <span>
+                                    Page {{ rp.page }} of {{ rp.pages }}
+                                </span>
+
+                                {% if rp.page < rp.pages %}
+
+                                    <button type="submit"
+                                            name="roster_page_{{ c.id }}"
+                                            value="{{ rp.page + 1 }}">
+
+                                        Next
+
+                                    </button>
+
+                                {% else %}
+
+                                    <button type="button" disabled>
+                                        Next
+                                    </button>
+
+                                {% endif %}
+
+                            </div>
+
+                        </form>
+
+
+                        <!-- CLEAR ROSTER FILTERS -->
+
+                        {% if rp.search or rp.group or rp.page > 1 %}
+
+                            <form method="get"
+                                  action="/#roster-{{ c.id }}">
+
+                                {{ preserve_roster_filters(c.id) }}
+
+                                <button type="submit"
+                                        class="secondary">
+
+                                    Clear Filters
+
+                                </button>
+
+                            </form>
+
+                        {% endif %}
+
+
+                        <!-- ROSTER TABLE -->
+
+                        <div class="scroll">
+
+                            <table>
+
+                                <thead>
+
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Student ID</th>
+                                    <th>Group</th>
+                                    <th>Action</th>
+                                </tr>
+
+                                </thead>
+
+                                <tbody>
+
+                                {% for x in roster if x.course == c.id %}
+
+                                    <tr>
+
+                                        <td>
+                                            {{ x.name }}
+                                        </td>
+
+                                        <td>
+                                            {{ x.student_id }}
+                                        </td>
+
+                                        <td>
+                                            {{ x.group_code or 'Unassigned' }}
+                                        </td>
+
+                                        <td>
+
+                                            <form method="post"
+                                                  action="{{ instructor_action_url }}"
+                                                  data-confirm="Remove this student from the course? Previous attendance records will be preserved.">
+
+                                                {{ action('unenroll') }}
+
+                                                <input type="hidden"
+                                                       name="course"
+                                                       value="{{ c.id }}">
+
+                                                <input type="hidden"
+                                                       name="student"
+                                                       value="{{ x.student_id }}">
+
+                                                <button type="submit"
+                                                        class="danger">
+
+                                                    Remove
+
+                                                </button>
+
+                                            </form>
+
+                                        </td>
+
+                                    </tr>
+
+                                {% else %}
+
+                                    <tr>
+
+                                        <td colspan="4">
+
+                                            {% if rp.search or rp.group %}
+
+                                                No matching students found.
+
+                                            {% else %}
+
+                                                No students enrolled.
+
+                                            {% endif %}
+
+                                        </td>
+
+                                    </tr>
+
+                                {% endfor %}
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+
+                        <!-- EXCEL EXPORT -->
+
+                        <h4>
+                            Export Attendance Report
+                        </h4>
+
+                        <form method="get"
+                              action="/export/{{ c.id }}"
+                              class="export-form">
+
+                            <label>
+                                From (Cairo Time)
+
+                                <input type="date"
+                                       name="start">
+                            </label>
+
+                            <label>
+                                To (Cairo Time)
+
+                                <input type="date"
+                                       name="end">
+                            </label>
+
+                            <button type="submit">
+
+                                Export Excel (.xlsx)
+
+                            </button>
+
+                        </form>
+
+                        <p class="import-note">
+
+                            Shared-browser and possible
+                            shared-device matches are
+                            highlighted in the Excel report.
+
+                            These matches require review
+                            and are not proof of cheating.
+
+                        </p>
+
+                    </section>
+
+                {% else %}
+
+                    <p>No courses yet.</p>
+
+                {% endfor %}
+
+            </div>
+
+
+            <!-- ======================================
+                 CORRECTION REQUESTS
+                 ====================================== -->
+
+            <h2>Correction Requests</h2>
+
+            <div class="grid">
+
+                {% for x in corrections %}
+
+                    <section>
+
+                        <h3>
+                            {{ x.name }}
+                        </h3>
+
+                        <p>
+                            {{ x.code }} · Session {{ x.number }}
+                        </p>
+
+                        <p>
+                            Reason: {{ x.reason }}
+                        </p>
+
+                        <p>
+                            Status: {{ x.status|title }}
+                        </p>
+
+                        <p>
+                            {{ x.created|stamp }}
+                        </p>
+
+                        {% if x.status == 'pending' %}
+
+                            <form method="post"
+                                  action="{{ instructor_action_url }}">
+
+                                {{ action('decide') }}
+
+                                <input type="hidden"
+                                       name="correction"
+                                       value="{{ x.id }}">
+
+                                <label>
+                                    Decision
+
+                                    <select name="decision">
+
+                                        <option value="approved">
+                                            Approved
+                                        </option>
+
+                                        <option value="rejected">
+                                            Rejected
+                                        </option>
+
+                                    </select>
+
+                                </label>
+
+                                <label>
+                                    Decision Note
+
+                                    <textarea name="note"
+                                              maxlength="1000"
+                                              required></textarea>
+                                </label>
+
+                                <button type="submit">
+
+                                    Submit Decision
+
+                                </button>
+
+                            </form>
+
+                        {% else %}
+
+                            <p>
+                                {{ x.decision_note }}
+                            </p>
+
+                            <p>
+                                {{ x.decided|stamp }}
+                            </p>
+
+                        {% endif %}
+
+                    </section>
+
+                {% else %}
+
+                    <p>No correction requests.</p>
+
+                {% endfor %}
+
+            </div>
+
+
+        <!-- ==========================================
+             STUDENT DASHBOARD
+             ========================================== -->
+
+        {% elif u.role == 'student' %}
+
+            <div class="grid">
+
+
+                <!-- AUTOMATIC QR SCANNER -->
+
+                <section>
+
+                    <h2>Scan Session QR</h2>
+
+                    <p>
+
+                        Open your camera and point it at the QR code.
+
+                        Attendance will be recorded automatically.
+
+                    </p>
+
+                    <p class="device-privacy-note">
+
+                        Device similarity information is used
+                        to flag possible shared-device attendance
+                        for instructor review.
+
+                        Attendance is not automatically rejected
+                        based on device similarity.
+
+                    </p>
+
+                    <form id="scan"
+                          method="post"
+                          action="/scan">
+
+                        <input type="hidden"
+                               name="csrf"
+                               value="{{ u.csrf }}">
+
+                        <video id="video"
+                               autoplay
+                               playsinline
+                               muted
+                               hidden>
+                        </video>
+
+                        <canvas id="canvas"
+                                width="1"
+                                height="1"
+                                hidden>
+                        </canvas>
+
+                        <button type="button"
+                                class="secondary"
+                                id="camera">
+
+                            Open Camera
+
+                        </button>
+
+                        <button type="button"
+                                id="stop-camera"
+                                hidden>
+
+                            Stop Camera
+
+                        </button>
+
+                        <p id="camera-status"
+                           role="status"
+                           aria-live="polite">
+                        </p>
+
+                    </form>
+
+                    <noscript>
+
+                        <p>
+
+                            JavaScript must be enabled
+                            to use the camera scanner.
+
+                        </p>
+
+                    </noscript>
+
+                </section>
+
+
+                <!-- STUDENT COURSES -->
+
+                <section>
+
+                    <h2>My Courses</h2>
+
+                    <p>
+
+                        Assigned Group:
+
+                        <b>
+                            {{ u.group_code or 'Not Assigned' }}
+                        </b>
+
+                    </p>
+
+                    {% for c in courses %}
+
+                        <p>
+                            {{ c.code }} — {{ c.name }}
+                        </p>
+
+                    {% else %}
+
+                        <p>
+                            No enrolled courses.
+                        </p>
+
+                    {% endfor %}
+
+                </section>
+
+            </div>
+
+
+            <!-- ======================================
+                 ATTENDANCE HISTORY
+                 ====================================== -->
+
+            <section>
+
+                <h2>Attendance History</h2>
+
+                <div class="scroll">
+
+                    <table>
+
+                        <thead>
+
+                        <tr>
+                            <th>Course</th>
+                            <th>Weekly Session</th>
+                            <th>Date</th>
+                            <th>Attended Group</th>
+                            <th>Status</th>
+                            <th>Correction</th>
+                        </tr>
+
+                        </thead>
+
+                        <tbody>
+
+                        {% for x in history %}
+
+                            {% set status =
+                                'Present'
+                                if x.recorded is not none
+                                else 'Pending'
+                                if x.closed is none
+                                else 'Absent'
+                            %}
+
+                            <tr class="status-{{ status|lower }}">
+
+                                <td>
+                                    {{ x.code }}
+                                </td>
+
+                                <td>
+                                    {{ x.number }}
+                                </td>
+
+                                <td>
+                                    {{ x.created|stamp }}
+                                </td>
+
+                                <td>
+
+                                    {% if x.correction == 'approved' %}
+
+                                        Correction Approved
+
+                                    {% else %}
+
+                                        {{ x.attended_group or '—' }}
+
+                                    {% endif %}
+
+                                </td>
+
+                                <td>
+                                    {{ status }}
+                                </td>
+
+                                <td>
+                                    {{ x.correction or '—' }}
+                                </td>
+
+                            </tr>
+
+                        {% else %}
+
+                            <tr>
+
+                                <td colspan="6">
+
+                                    No attendance sessions yet.
+
+                                </td>
+
+                            </tr>
+
+                        {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </section>
+
+
+            <!-- ======================================
+                 REQUEST ATTENDANCE CORRECTION
+                 ====================================== -->
+
+            <section>
+
+                <h2>Request Attendance Correction</h2>
+
+                {% set correction_state = namespace(
+                    available=false
+                ) %}
+
+                {% for x in history %}
+
+                    {% if x.recorded is none
+                          and not x.correction
+                          and x.closed is not none
+                          and x.id %}
+
+                        {% set correction_state.available = true %}
+
+                    {% endif %}
+
+                {% endfor %}
+
+                <form method="post" action="/action">
+
+                    {{ action('correction') }}
+
+                    {% if correction_state.available %}
+
+                        <label>
+
+                            Absent Session
+
+                            <select name="session" required>
+
+                                {% for x in history
+                                    if x.recorded is none
+                                    and not x.correction
+                                    and x.closed is not none
+                                    and x.id %}
+
+                                    <option value="{{ x.id }}">
+
+                                        {{ x.code }}
+
+                                        · Session {{ x.number }}
+
+                                    </option>
+
+                                {% endfor %}
+
+                            </select>
+
+                        </label>
+
+                        <label>
+
+                            Explanation
+
+                            <textarea name="reason"
+                                      maxlength="1000"
+                                      required></textarea>
+
+                        </label>
+
+                        <button type="submit">
+
+                            Send Request
+
+                        </button>
+
+                    {% else %}
+
+                        <label>
+
+                            Absent Session
+
+                            <select name="session"
+                                    required
+                                    disabled>
+
+                                <option value="">
+
+                                    No eligible absent sessions
+
+                                </option>
+
+                            </select>
+
+                        </label>
+
+                        <label>
+
+                            Explanation
+
+                            <textarea name="reason"
+                                      maxlength="1000"
+                                      required
+                                      disabled></textarea>
+
+                        </label>
+
+                        <button type="submit" disabled>
+
+                            Send Request
+
+                        </button>
+
+                    {% endif %}
+
+                </form>
+
+                {% if not correction_state.available %}
+
+                    <p>
+
+                        Correction requests are available only
+                        for absent sessions after the weekly
+                        session has finished.
+
+                    </p>
+
+                {% endif %}
+
+            </section>
+
         {% endif %}
 
-        <button type="submit"
-                style="background:#dc2626;color:white;">
-            Delete
-        </button>
-    </form>
-    {% else %}
-        Protected
+
+        <!-- ==========================================
+             USER PROFILE
+             ========================================== -->
+
+        <section>
+
+            <h2>My Profile</h2>
+
+            {% if u.role == 'student' %}
+
+                <label>
+
+                    Full Name
+
+                    <input type="text"
+                           value="{{ u.name }}"
+                           readonly>
+
+                </label>
+
+                <label>
+
+                    Student ID
+
+                    <input type="text"
+                           value="{{ u.student_id or '' }}"
+                           readonly>
+
+                </label>
+
+                {% if not u.email.endswith('@accounts.invalid') %}
+
+                    <label>
+
+                        Email
+
+                        <input type="text"
+                               value="{{ u.email }}"
+                               readonly>
+
+                    </label>
+
+                {% endif %}
+
+                <label>
+
+                    Group
+
+                    <input type="text"
+                           value="{{ u.group_code or 'Not Assigned' }}"
+                           readonly>
+
+                </label>
+
+                <p>
+
+                    Contact the administrator to update
+                    your account information.
+
+                </p>
+
+            {% else %}
+
+                <form method="post"
+                      action="{{ instructor_action_url if u.role == 'instructor' else '/action' }}">
+
+                    {{ action('profile') }}
+
+                    <label>
+
+                        Display Name
+
+                        <input name="name"
+                               value="{{ u.name }}"
+                               maxlength="100"
+                               required>
+
+                    </label>
+
+                    <p>
+                        Email: {{ u.email }}
+                    </p>
+
+                    <p>
+                        Role: {{ u.role|title }}
+                    </p>
+
+                    <button type="submit">
+
+                        Save Profile
+
+                    </button>
+
+                </form>
+
+            {% endif %}
+
+        </section>
+
     {% endif %}
-</td></tr>{% endfor %}</table></div></section></div>
-{% elif u.role=='instructor' %}<div class="grid"><section><h2>Create course</h2><form method="post" action="/action">{{action('course')}}<label>Course name<input name="name" required></label><label>Course code<input name="code" required></label><button>Create</button></form></section><section><h2>Enroll student</h2><form method="post" action="/action">{{action('enroll')}}<label>Course{{course_select()}}</label><label>Student ID or email<input name="student" required></label><button {% if not courses %}disabled{% endif %}>Enroll</button></form></section><section><h2>Start session</h2><form method="post" action="/action">{{action('session')}}<label>Course{{course_select()}}</label><label>Duration (minutes)<input type="number" name="minutes" value="15" min="1" max="180" required></label><button {% if not courses %}disabled{% endif %}>Start session</button></form></section></div><h2>Sessions</h2><div class="grid">{% for s in sessions %}<section><h3>{{s.code}} · Session #{{s.id}}</h3><p>{{s.created|stamp}}<br>Expires {{s.expires|stamp}}</p>{% if s.active and s.expires>now %}<img class="qr" src="/qr/{{s.id}}" alt="Session QR"><a href="/qr/{{s.id}}" download="session-{{s.id}}.png">Download QR</a><form method="post" action="/action">{{action('end')}}<input type="hidden" name="session" value="{{s.id}}"><button class="secondary">End session</button></form>{% else %}<p>Ended / expired</p>{% endif %}</section>{% else %}<p>No sessions yet.</p>{% endfor %}</div><h2>Courses & reports</h2><div class="grid">{% for c in courses %}<section><h3>{{c.code}} — {{c.name}}</h3><h4>Class roster</h4><table><tr><th>Name</th><th>Student ID</th></tr>{% for x in roster if x.course==c.id %}<tr><td>{{x.name}}</td><td>{{x.student_id}}</td></tr>{% else %}<tr><td colspan="2">No students enrolled.</td></tr>{% endfor %}</table><form method="get" action="/export/{{c.id}}"><label>From (UTC)<input type="date" name="start"></label><label>To (UTC)<input type="date" name="end"></label><button>Export CSV</button></form></section>{% endfor %}</div><h2>Correction requests</h2><div class="grid">{% for x in corrections %}<section><h3>{{x.name}} · {{x.code}} #{{x.session}}</h3><p>{{x.reason}}</p><p>Status: {{x.status}} · {{x.created|stamp}}</p>{% if x.status=='pending' %}<form method="post" action="/action">{{action('decide')}}<input type="hidden" name="correction" value="{{x.id}}"><label>Decision<select name="decision"><option>approved</option><option>rejected</option></select></label><label>Decision note<textarea name="note" required></textarea></label><button>Submit decision</button></form>{% else %}<p>{{x.decision_note}} · {{x.decided|stamp}} · Reviewer #{{x.reviewer}}</p>{% endif %}</section>{% else %}<p>No correction requests.</p>{% endfor %}</div>
-{% elif u.role=='student' %}<div class="grid"><section><h2>Scan session QR</h2><p>Use the camera or upload a QR image.</p><form id="scan" method="post" action="/action" enctype="multipart/form-data">{{action('checkin')}}<label>QR image<input id="image" type="file" name="image" accept="image/*"></label><video id="video" autoplay playsinline hidden></video><canvas id="canvas" hidden></canvas><button type="button" class="secondary" id="camera">Open camera</button><button type="button" id="capture" hidden>Capture QR</button><label>Or enter session token (if provided)<input name="token" autocomplete="off"></label><button>Submit attendance</button></form><p id="camera-status" aria-live="polite"></p></section><section><h2>My courses</h2>{% for c in courses %}<p>{{c.code}} — {{c.name}}</p>{% else %}<p>No enrolled courses.</p>{% endfor %}</section></div><section><h2>Attendance history</h2><div class="scroll"><table><tr><th>Course</th><th>Session</th><th>Date</th><th>Status</th><th>Correction</th></tr>{% for x in history %}<tr><td>{{x.code}}</td><td>#{{x.id}}</td><td>{{x.created|stamp}}</td><td>{{'Present' if x.recorded else 'Pending' if x.active and x.expires>now else 'Absent'}}</td><td>{{x.correction or '—'}}</td></tr>{% else %}<tr><td colspan="5">No attendance sessions yet.</td></tr>{% endfor %}</table></div></section><section><h2>Request correction</h2><form method="post" action="/action">{{action('correction')}}<label>Ended session<select name="session" required>{% for x in history if not x.recorded and not x.correction and (not x.active or x.expires<=now) %}<option value="{{x.id}}">{{x.code}} #{{x.id}} · {{x.created|stamp}}</option>{% endfor %}</select></label><label>Explanation<textarea name="reason" required maxlength="1000"></textarea></label><button>Send request</button></form></section>{% endif %}
-<section><h2>My profile</h2><form method="post" action="/action">{{action('profile')}}<label>Display name<input name="name" value="{{u.name}}" required></label><p>Email: {{u.email}} · Role: {{u.role}} {% if u.student_id %}· ID: {{u.student_id}}{% endif %}</p><button>Save profile</button></form></section>{% endif %}</main><footer>QR Attendance System · All session times in UTC</footer><script src="/static/camera.js"></script></body></html>
+
+</main>
+
+
+<!-- ==============================================
+     FOOTER
+     ============================================== -->
+
+<footer>
+
+    QR Attendance System
+
+    · All dates and times are displayed in Cairo time
+
+</footer>
+
+
+<!-- ==============================================
+     ROLE-SPECIFIC JAVASCRIPT
+     ============================================== -->
+
+{% if u %}
+
+    {% if u.role == 'student' %}
+
+        <script src="/static/jsQR.js?v=5" defer></script>
+
+        <script src="/static/camera.js?v=5" defer></script>
+
+    {% elif u.role == 'instructor' %}
+
+        <script src="/static/instructor.js?v=5" defer></script>
+
+    {% elif u.role == 'admin' %}
+
+        <script src="/static/admin.js" defer></script>
+
+    {% endif %}
+
+{% endif %}
+
+<script src="/static/common.js" defer></script>
+
+</body>
+
+</html>
