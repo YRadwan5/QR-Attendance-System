@@ -1,1 +1,879 @@
-:root{font-family:system-ui,sans-serif;color:#17253b;background:#f3f6fa}*{box-sizing:border-box}body{margin:0}header{background:#142943;color:white;padding:20px max(5vw,16px);display:flex;justify-content:space-between;gap:12px;align-items:center}header b{font-size:20px}header span{font-size:14px;color:#d4e3ef}main{max-width:1150px;margin:32px auto;padding:0 18px}h1{font-size:32px;margin:0}h2{font-size:21px;margin:22px 0 14px}section h2,section h3{margin-top:0}p{line-height:1.5;color:#53647b}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-bottom:16px}section{background:white;border:1px solid #dae2ec;border-radius:14px;padding:22px;margin-bottom:16px;min-width:0}.grid section{margin:0}form{display:grid;gap:12px;margin-top:12px}label{display:grid;gap:6px;font-size:14px;font-weight:600}input,select,textarea,button{font:inherit;border-radius:8px;padding:10px 12px;min-width:0}input,select,textarea{border:1px solid #aebccd;width:100%;background:#fff}button{background:#176d69;color:white;border:0;font-weight:650;cursor:pointer}button:hover{filter:brightness(.9)}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#e6eef5;color:#17334d}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.notice{padding:14px;border-radius:8px;background:#e0f5ea;color:#145b39;margin-bottom:16px}.error{background:#fde5e5;color:#971d1d}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;border-bottom:1px solid #e1e8ef;padding:10px}th{color:#52667f}.qr{display:block;max-width:100%;width:240px}video{width:100%;border-radius:8px}footer{text-align:center;padding:24px;color:#66788a;font-size:13px}a{color:#176d69} [hidden]{display:none!important}
+/* ==========================================
+   BASE STYLES
+   ========================================== */
+
+:root {
+    font-family: system-ui, sans-serif;
+    color: #17253b;
+    background: #f3f6fa;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+}
+
+header {
+    background: #142943;
+    color: white;
+    padding: 20px max(5vw, 16px);
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: center;
+}
+
+header b {
+    font-size: 20px;
+}
+
+header span {
+    font-size: 14px;
+    color: #d4e3ef;
+}
+
+main {
+    max-width: 1150px;
+    margin: 32px auto;
+    padding: 0 18px;
+}
+
+h1 {
+    font-size: 32px;
+    margin: 0;
+}
+
+h2 {
+    font-size: 21px;
+    margin: 22px 0 14px;
+}
+
+section h2,
+section h3 {
+    margin-top: 0;
+}
+
+p {
+    line-height: 1.5;
+    color: #53647b;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+section {
+    background: white;
+    border: 1px solid #dae2ec;
+    border-radius: 14px;
+    padding: 22px;
+    margin-bottom: 16px;
+    min-width: 0;
+}
+
+.grid section {
+    margin: 0;
+}
+
+
+/* ==========================================
+   FORMS
+   ========================================== */
+
+form {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+label {
+    display: grid;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    min-width: 0;
+}
+
+input,
+select,
+textarea,
+button {
+    font: inherit;
+    border-radius: 8px;
+    padding: 10px 12px;
+    min-width: 0;
+}
+
+input,
+select,
+textarea {
+    border: 1px solid #aebccd;
+    width: 100%;
+    background: #fff;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    outline: 2px solid #99d5ce;
+    outline-offset: 1px;
+    border-color: #176d69;
+}
+
+button {
+    background: #176d69;
+    color: white;
+    border: 0;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+    filter: brightness(.9);
+}
+
+button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+button:focus-visible,
+a:focus-visible {
+    outline: 2px solid #176d69;
+    outline-offset: 3px;
+}
+
+.secondary {
+    background: #e6eef5;
+    color: #17334d;
+}
+
+.danger {
+    background: #b91c1c;
+    color: white;
+}
+
+.danger:hover:not(:disabled) {
+    background: #991b1b;
+}
+
+
+/* ==========================================
+   GENERAL LAYOUT
+   ========================================== */
+
+.top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.top > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.notice {
+    padding: 14px;
+    border-radius: 8px;
+    background: #e0f5ea;
+    color: #145b39;
+    margin-bottom: 16px;
+}
+
+.error {
+    background: #fde5e5;
+    color: #971d1d;
+}
+
+.scroll {
+    overflow: auto;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 14px;
+}
+
+td,
+th {
+    text-align: left;
+    border-bottom: 1px solid #e1e8ef;
+    padding: 10px;
+}
+
+th {
+    color: #52667f;
+}
+
+footer {
+    text-align: center;
+    padding: 24px;
+    color: #66788a;
+    font-size: 13px;
+}
+
+a {
+    color: #176d69;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+
+/* ==========================================
+   QR AND CAMERA
+   ========================================== */
+
+.qr {
+    display: block;
+    max-width: 100%;
+    width: 240px;
+}
+
+video {
+    width: 100%;
+    border-radius: 8px;
+}
+
+.group-session {
+    border-top: 1px solid #d8dee7;
+    margin-top: 16px;
+    padding-top: 12px;
+}
+
+.qr-timer {
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+}
+
+.live-qr {
+    max-width: 100%;
+    image-rendering: pixelated;
+}
+
+.device-privacy-note {
+    font-size: 12px;
+    line-height: 1.6;
+    color: #64748b;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin: 10px 0;
+}
+
+
+/* ==========================================
+   ADMIN DASHBOARD
+   ========================================== */
+
+.filters {
+    display: grid;
+    grid-template-columns:
+        minmax(160px, 2fr)
+        repeat(2, minmax(100px, 1fr));
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.user-management {
+    min-width: 0;
+    grid-column: 1 / -1;
+}
+
+.user-management table {
+    min-width: 760px;
+}
+
+.user-management .scroll {
+    overflow: auto;
+}
+
+.edit-account {
+    margin-bottom: 10px;
+    min-width: 170px;
+}
+
+.edit-account summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.edit-account form {
+    margin-top: 8px;
+}
+
+
+/* ==========================================
+   ATTENDANCE STATUS COLORS
+   ========================================== */
+
+tr.status-present td {
+    background-color: #dcfce7;
+    color: #166534;
+}
+
+tr.status-absent td {
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+
+tr.status-pending td {
+    background-color: #fef3c7;
+    color: #92400e;
+}
+
+
+/* ==========================================
+   ADMINISTRATOR ACTIVITY LOG
+   ========================================== */
+
+.activity-log {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.activity-log table {
+    min-width: 800px;
+}
+
+.activity-log .scroll {
+    overflow-x: auto;
+}
+
+.activity-log .filters {
+    margin-bottom: 15px;
+}
+
+.audit-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-top: 20px;
+}
+
+.audit-pagination button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.audit-pagination span {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+
+/* ==========================================
+   INDIVIDUAL STUDENT ENROLLMENT
+   ========================================== */
+
+.student-enrollment-form {
+    min-width: 0;
+}
+
+.new-student-fields {
+    display: grid;
+    gap: 14px;
+    background: #f8fafc;
+    border: 1px solid #d8e4ec;
+    border-radius: 10px;
+    padding: 16px;
+}
+
+.new-student-fields h3 {
+    font-size: 16px;
+    color: #17334d;
+    margin: 0;
+}
+
+.new-student-fields label {
+    margin: 0;
+}
+
+.new-student-fields input {
+    background: white;
+}
+
+.enrollment-status,
+.import-status {
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    margin: 0;
+}
+
+.enrollment-status:empty,
+.import-status:empty {
+    display: none;
+}
+
+
+/* ==========================================
+   OPERATION STATUS MESSAGES
+   ========================================== */
+
+.enrollment-status[data-state="info"],
+.import-status[data-state="info"] {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e40af;
+}
+
+.enrollment-status[data-state="success"],
+.import-status[data-state="success"] {
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+}
+
+.enrollment-status[data-state="warning"],
+.import-status[data-state="warning"] {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+}
+
+.enrollment-status[data-state="error"],
+.import-status[data-state="error"] {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+}
+
+.enrollment-status[data-state="loading"],
+.import-status[data-state="loading"] {
+    background: #f0fdfa;
+    border: 1px solid #99f6e4;
+    color: #115e59;
+}
+
+
+/* ==========================================
+   BULK STUDENT IMPORT
+   ========================================== */
+
+.student-import-section {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.student-import-form {
+    gap: 15px;
+    min-width: 0;
+}
+
+.student-import-form > label {
+    max-width: 100%;
+}
+
+.student-import-form input[type="file"] {
+    background: #f8fafc;
+    border: 1px dashed #94a3b8;
+    padding: 16px;
+    border-radius: 10px;
+    color: #334155;
+    cursor: pointer;
+}
+
+.student-import-form input[type="file"]:hover {
+    border-color: #176d69;
+    background: #f0fdfa;
+}
+
+.student-import-form input[type="file"]:disabled {
+    cursor: not-allowed;
+    opacity: .65;
+}
+
+.student-import-form input[type="file"]::file-selector-button {
+    background: #e6eef5;
+    color: #17334d;
+    border: 0;
+    border-radius: 7px;
+    padding: 8px 12px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    margin-right: 12px;
+}
+
+.import-note {
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.6;
+    color: #64748b;
+    margin: 0;
+}
+
+
+/* ==========================================
+   EXCEL COLUMN MAPPING
+   ========================================== */
+
+.import-mapping {
+    display: grid;
+    gap: 14px;
+    background: #f8fafc;
+    border: 1px solid #dbe4ee;
+    border-radius: 12px;
+    padding: 18px;
+    min-width: 0;
+}
+
+.import-mapping h3 {
+    color: #17334d;
+    font-size: 17px;
+    margin: 0;
+}
+
+.import-column-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.import-column-grid label {
+    min-width: 0;
+}
+
+.import-column-grid select {
+    width: 100%;
+    max-width: 100%;
+    text-overflow: ellipsis;
+}
+
+
+/* ==========================================
+   EXCEL IMPORT RESULTS
+   ========================================== */
+
+.import-results {
+    display: grid;
+    gap: 14px;
+    border-top: 1px solid #dae2ec;
+    padding-top: 18px;
+    min-width: 0;
+}
+
+.import-results h3 {
+    margin: 0;
+    font-size: 18px;
+    color: #17334d;
+}
+
+.import-summary {
+    background: #eef5fb;
+    border: 1px solid #d5e3f0;
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 14px;
+    line-height: 1.8;
+    font-weight: 600;
+    color: #17334d;
+    overflow-wrap: anywhere;
+}
+
+.import-table-wrapper {
+    width: 100%;
+    max-width: 100%;
+    max-height: 440px;
+    overflow: auto;
+    border: 1px solid #dbe3ed;
+    border-radius: 10px;
+}
+
+.import-preview-table {
+    width: 100%;
+    min-width: 780px;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+}
+
+.import-preview-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #17334d;
+    color: white;
+    font-weight: 650;
+    padding: 12px;
+    white-space: nowrap;
+}
+
+.import-preview-table td {
+    vertical-align: middle;
+    padding: 12px;
+    border-bottom: 1px solid #e2e8f0;
+    overflow-wrap: anywhere;
+}
+
+.import-preview-table td:nth-child(1) {
+    width: 85px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.import-preview-table td:nth-child(2) {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.import-preview-table td:nth-child(3) {
+    min-width: 180px;
+}
+
+.import-preview-table td:nth-child(4) {
+    white-space: nowrap;
+}
+
+.import-preview-table td:nth-child(5) {
+    min-width: 145px;
+    font-weight: 600;
+}
+
+.import-preview-table td:nth-child(6) {
+    min-width: 185px;
+    max-width: 300px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.import-preview-table tbody tr:nth-child(even) {
+    background: #f8fafc;
+}
+
+.import-preview-table tbody tr:hover td {
+    box-shadow: inset 0 0 0 100px rgba(15, 23, 42, .025);
+}
+
+
+/* New student account */
+
+.import-preview-table tr[data-status="new_account"] td {
+    background: #ecfdf5;
+}
+
+.import-preview-table tr[data-status="new_account"] td:nth-child(5) {
+    color: #166534;
+}
+
+
+/* Existing account */
+
+.import-preview-table tr[data-status="existing_account"] td {
+    background: #eff6ff;
+}
+
+.import-preview-table tr[data-status="existing_account"] td:nth-child(5) {
+    color: #1e40af;
+}
+
+
+/* Already enrolled */
+
+.import-preview-table tr[data-status="already_enrolled"] td {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+
+/* Invalid student record */
+
+.import-preview-table tr[data-status="invalid"] td {
+    background: #fef2f2;
+    color: #991b1b;
+}
+
+
+/* ==========================================
+   IMPORT ERRORS AND WARNINGS
+   ========================================== */
+
+.import-errors {
+    margin: 0;
+    padding: 12px 14px 12px 32px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 9px;
+    color: #92400e;
+    font-size: 13px;
+    line-height: 1.6;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.import-errors:empty {
+    display: none;
+}
+
+.import-errors li {
+    margin: 4px 0;
+    overflow-wrap: anywhere;
+}
+
+
+/* ==========================================
+   IMPORT ACTION BUTTONS
+   ========================================== */
+
+[data-import-preview],
+[data-import-confirm] {
+    font-weight: 700;
+    min-height: 44px;
+}
+
+[data-import-confirm] {
+    background: #176d69;
+    color: white;
+}
+
+[data-import-confirm]:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+
+/* ==========================================
+   MOBILE COMPATIBILITY
+   ========================================== */
+
+@media (max-width: 700px) {
+
+    .filters {
+        grid-template-columns: 1fr;
+    }
+
+    .user-management,
+    .student-import-section {
+        grid-column: 1 / -1;
+    }
+
+    .live-qr {
+        width: 100%;
+        max-width: 280px;
+        height: auto;
+    }
+
+    .import-column-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .import-mapping {
+        padding: 14px;
+    }
+
+    .new-student-fields {
+        padding: 14px;
+    }
+
+    .import-table-wrapper {
+        max-height: 350px;
+    }
+
+    .import-summary {
+        font-size: 13px;
+        padding: 12px;
+    }
+
+    .student-import-form input[type="file"] {
+        padding: 12px;
+        font-size: 13px;
+    }
+
+    .audit-pagination {
+        gap: 8px;
+    }
+
+}
+
+
+@media (max-width: 480px) {
+
+    main {
+        padding: 0 12px;
+        margin: 20px auto;
+    }
+
+    header {
+        padding: 16px;
+    }
+
+    header b {
+        font-size: 17px;
+    }
+
+    header span {
+        font-size: 12px;
+    }
+
+    h1 {
+        font-size: 25px;
+        overflow-wrap: anywhere;
+    }
+
+    h2 {
+        font-size: 19px;
+    }
+
+    section {
+        padding: 16px;
+        border-radius: 12px;
+    }
+
+    .top {
+        align-items: flex-start;
+    }
+
+    .top form {
+        flex-shrink: 0;
+    }
+
+    .top p {
+        font-size: 13px;
+    }
+
+    input,
+    select,
+    textarea {
+        font-size: 16px;
+    }
+
+    .import-note {
+        font-size: 12px;
+    }
+
+    .device-privacy-note {
+        font-size: 11px;
+    }
+
+    .import-results h3 {
+        font-size: 16px;
+    }
+
+    .audit-pagination button {
+        font-size: 12px;
+        padding: 8px 10px;
+    }
+
+    .audit-pagination span {
+        font-size: 12px;
+    }
+
+}
