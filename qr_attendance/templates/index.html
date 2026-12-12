@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>QR Attendance System</title>
-    <link rel="stylesheet" href="/static/style.css?v=6">
+    <link rel="stylesheet" href="/static/style.css?v=6.1">
 </head>
 
 <body>
@@ -1476,8 +1476,10 @@
 
                         {% endif %}
 
-                        <details>
-                            <summary>Revoke Student Attendance</summary>
+                        <details open>
+                             <summary style="cursor:pointer; color:#991b1b; font-weight:700; padding:12px 0;">
+                                 Revoke Student Attendance
+                             </summary>
                             <form method="post" action="{{ instructor_action_url }}"
                                   data-v6-revoke-form
                                   data-confirm="Revoke this student's attendance for this week?">
@@ -1948,7 +1950,7 @@
                                     {% endfor %}
                                 </select>
                             </label>
-                            <p class="import-note">Leave all groups unselected to export all groups. Select one or more to filter the report. Dates refer to the weekly session start date.</p>
+                            <p class="import-note">Leave all groups unselected to export all groups. Select one or more to filter the report. Dates refer to group sessions and attendance dates (Cairo Time).</p>
 
                             <button type="submit">
 
@@ -2568,7 +2570,7 @@
 
     {% elif u.role == 'instructor' %}
 
-        <script src="/static/instructor.js?v=6" defer></script>
+       <script src="/static/instructor.js?v=6.1" defer></script>
 
     {% elif u.role == 'admin' %}
 

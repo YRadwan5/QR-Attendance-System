@@ -441,11 +441,54 @@ def fetch_report_data(c, course, lo, hi, groups=None):
         JOIN users u
             ON u.id=e.student
 
-        WHERE w.course=?
+                WHERE w.course=?
 
-        AND w.created>=?
+        AND (
 
-        AND w.created<?
+            ? = 1
+
+            OR EXISTS (
+
+                SELECT 1
+
+                FROM sessions gs
+
+                WHERE gs.week=w.id
+
+                AND gs.group_code=e.group_code
+
+                AND gs.created>=?
+
+                AND gs.created<?
+
+            )
+
+            OR EXISTS (
+
+                SELECT 1
+
+                FROM attendance aa
+
+                JOIN sessions ss
+                    ON ss.id=aa.session
+
+                WHERE ss.week=w.id
+
+                AND aa.student=u.id
+
+                AND (
+
+                    (ss.created>=? AND ss.created<?)
+
+                    OR
+
+                    (aa.recorded>=? AND aa.recorded<?)
+
+                )
+
+            )
+
+        )
 
         ORDER BY
 
@@ -455,8 +498,16 @@ def fetch_report_data(c, course, lo, hi, groups=None):
 
             u.id
 
-    """, (
+        """, (
         course,
+        int(
+            lo == -MAX_SQLITE_INTEGER
+            and hi == MAX_SQLITE_INTEGER
+        ),
+        lo,
+        hi,
+        lo,
+        hi,
         lo,
         hi
     )).fetchall()
@@ -920,8 +971,8 @@ def export_workbook(
     device_matches = fetch_device_matches(
         c,
         course,
-        lo,
-        hi
+        -MAX_SQLITE_INTEGER,
+        MAX_SQLITE_INTEGER
     )
 
     filename = download_filename(
