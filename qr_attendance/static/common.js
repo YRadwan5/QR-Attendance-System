@@ -1,5 +1,19 @@
 "use strict";
 
+if (
+    window.location.hostname.toLowerCase()
+        === "yradwan.pythonanywhere.com"
+    && window.location.protocol === "http:"
+) {
+    window.location.replace(
+        "https://yradwan.pythonanywhere.com"
+        + window.location.pathname
+        + window.location.search
+        + window.location.hash
+    );
+}
+
+
 (() => {
 
     // ==========================================

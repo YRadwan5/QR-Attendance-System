@@ -60,6 +60,12 @@ DB = Path(
 
 DEV_MODE = os.environ.get("DEV") == "1"
 
+PA_PROXY_MODE = (
+    os.environ.get("DOMAIN_SOCKET", "").lower()
+    == "/var/sockets/yradwan.pythonanywhere.com/app.sock"
+)
+
+
 PUBLIC_URL = os.environ.get(
     "PUBLIC_URL",
     "https://yradwan.pythonanywhere.com"
@@ -365,8 +371,28 @@ class SecurityMiddleware:
                 secured_send
             )
 
+        pa_proxy_request = (
+            PA_PROXY_MODE
+            and scope.get("client") is None
+        )
+
         if (
             not DEV_MODE
+            and pa_proxy_request
+            and request.method not in ("GET", "HEAD", "OPTIONS")
+            and request.headers.get("origin") != PUBLIC_URL
+        ):
+            await respond(
+                Response(
+                    "HTTPS origin is required.",
+                    status_code=403
+                )
+            )
+            return
+
+        if (
+            not DEV_MODE
+            and not pa_proxy_request
             and scope.get("scheme") != "https"
         ):
 
