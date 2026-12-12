@@ -1950,7 +1950,24 @@
                                     {% endfor %}
                                 </select>
                             </label>
-                            <p class="import-note">Leave all groups unselected to export all groups. Select one or more to filter the report. Dates refer to group sessions and attendance dates (Cairo Time).</p>
+                            <p class="import-note">
+    Leave all groups unselected to export all groups.
+    Select one or more groups to filter the report.
+</p>
+
+<p class="import-note">
+    Leave both dates empty to export all dates.
+    Enter From only to export from that date onward.
+    Enter To only to export up to that date.
+    All dates are inclusive and use Cairo time.
+</p>
+
+<p class="import-note">
+    Present and revoked records use the original attendance date.
+    Approved corrections use the original session date.
+    Absent and pending records use the assigned group session date,
+    or the weekly start date when no matching session exists.
+</p>
 
                             <button type="submit">
 

@@ -184,13 +184,7 @@ def date_range(start='', end=''):
         first = parse_date(start)
         last = parse_date(end)
 
-        if first and not last:
 
-            last = first
-
-        elif last and not first:
-
-            first = last
 
         if first and last and first > last:
 
@@ -225,9 +219,17 @@ def date_range(start='', end=''):
 
             hi = MAX_SQLITE_INTEGER
 
-        if not first:
+        if not first and not last:
 
             period = 'All_Dates'
+
+        elif first and not last:
+
+            period = f'From_{first.isoformat()}'
+
+        elif last and not first:
+
+            period = f'Until_{last.isoformat()}'
 
         elif first == last:
 
@@ -374,136 +376,123 @@ def content_disposition(filename):
 def fetch_report_data(c, course, lo, hi, groups=None):
 
     rows = c.execute("""
+        WITH report_rows AS (
+            SELECT
+                w.id AS week_id,
+                u.id AS student_internal_id,
+                u.student_id,
+                u.name,
+                e.group_code,
+                w.number,
+                w.created,
+                w.closed,
+                a.recorded,
+                s.group_code AS attended_group,
 
-        SELECT
+                (
+                    SELECT cr.status
+                    FROM corrections cr
+                    JOIN sessions cs ON cs.id=cr.session
+                    WHERE cs.week=w.id AND cr.student=u.id
+                    ORDER BY cr.id DESC LIMIT 1
+                ) AS correction,
 
-            w.id AS week_id,
+                EXISTS (
+                    SELECT 1
+                    FROM attendance_revocations ar
+                    JOIN sessions rs ON rs.id=ar.session
+                    WHERE rs.week=w.id AND ar.student=u.id
+                ) AS revoked,
 
-            u.id AS student_internal_id,
+                EXISTS (
+                    SELECT 1
+                    FROM corrections cr
+                    WHERE cr.session=a.session
+                    AND cr.student=u.id
+                    AND cr.status='approved'
+                    AND cr.decided=a.recorded
+                ) AS approved_correction,
 
-            u.student_id,
+                s.created AS attended_session_date
 
-            u.name,
+            FROM weeks w
 
-            e.group_code,
+            JOIN week_roster e ON e.week=w.id
 
-            w.number,
+            JOIN users u ON u.id=e.student
 
-            w.created,
-
-            w.closed,
-
-            (
-                SELECT MIN(a.recorded)
-                FROM attendance a
-                JOIN sessions s
-                    ON s.id=a.session
-                WHERE s.week=w.id
-                AND a.student=u.id
-            ) AS recorded,
-
-            (
-                SELECT s.group_code
-                FROM attendance a
-                JOIN sessions s
-                    ON s.id=a.session
-                WHERE s.week=w.id
-                AND a.student=u.id
-                ORDER BY a.recorded, a.session
-                LIMIT 1
-            ) AS attended_group,
-
-            (
-                SELECT cr.status
-                FROM corrections cr
-                JOIN sessions s
-                    ON s.id=cr.session
-                WHERE s.week=w.id
-                AND cr.student=u.id
-                ORDER BY cr.id DESC
-                LIMIT 1
-            ) AS correction,
-
-            EXISTS (
-                SELECT 1
-                FROM attendance_revocations ar
-                JOIN sessions s
-                    ON s.id=ar.session
-                WHERE s.week=w.id
-                AND ar.student=u.id
-            ) AS revoked
-
-        FROM weeks w
-
-        JOIN week_roster e
-            ON e.week=w.id
-
-        JOIN users u
-            ON u.id=e.student
-
-                WHERE w.course=?
-
-        AND (
-
-            ? = 1
-
-            OR EXISTS (
-
-                SELECT 1
-
-                FROM sessions gs
-
-                WHERE gs.week=w.id
-
-                AND gs.group_code=e.group_code
-
-                AND gs.created>=?
-
-                AND gs.created<?
-
-            )
-
-            OR EXISTS (
-
-                SELECT 1
-
-                FROM attendance aa
-
-                JOIN sessions ss
-                    ON ss.id=aa.session
-
-                WHERE ss.week=w.id
-
-                AND aa.student=u.id
-
-                AND (
-
-                    (ss.created>=? AND ss.created<?)
-
-                    OR
-
-                    (aa.recorded>=? AND aa.recorded<?)
-
+            LEFT JOIN attendance a ON a.student=u.id
+                AND a.session=(
+                    SELECT aa.session
+                    FROM attendance aa
+                    JOIN sessions ss ON ss.id=aa.session
+                    WHERE ss.week=w.id AND aa.student=u.id
+                    ORDER BY aa.recorded, aa.session
+                    LIMIT 1
                 )
 
+            LEFT JOIN sessions s ON s.id=a.session
+
+            WHERE w.course=?
+        )
+
+        SELECT r.*
+        FROM report_rows r
+
+        WHERE (
+            (
+                r.recorded IS NOT NULL
+
+                AND CASE
+                    WHEN r.approved_correction
+                    THEN r.attended_session_date
+                    ELSE r.recorded
+                END >= ?
+
+                AND CASE
+                    WHEN r.approved_correction
+                    THEN r.attended_session_date
+                    ELSE r.recorded
+                END < ?
             )
 
+            OR (
+                r.recorded IS NULL
+
+                AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM sessions gs
+                        WHERE gs.week=r.week_id
+                        AND gs.group_code=r.group_code
+                        AND COALESCE(r.group_code, '') <> ''
+                        AND gs.created>=?
+                        AND gs.created<?
+                    )
+
+                    OR (
+                        NOT EXISTS (
+                            SELECT 1
+                            FROM sessions gs
+                            WHERE gs.week=r.week_id
+                            AND gs.group_code=r.group_code
+                            AND COALESCE(r.group_code, '') <> ''
+                        )
+
+                        AND r.created>=?
+                        AND r.created<?
+                    )
+                )
+            )
         )
 
         ORDER BY
+            r.number,
+            r.name,
+            r.student_internal_id
 
-            w.number,
-
-            u.name,
-
-            u.id
-
-        """, (
+    """, (
         course,
-        int(
-            lo == -MAX_SQLITE_INTEGER
-            and hi == MAX_SQLITE_INTEGER
-        ),
         lo,
         hi,
         lo,
@@ -513,23 +502,18 @@ def fetch_report_data(c, course, lo, hi, groups=None):
     )).fetchall()
 
     if not groups:
-
         return rows
 
     selected_groups = set(groups)
 
     return [
-
         row for row in rows
-
-        if (
-            row['group_code'] in selected_groups
-
-            or row['attended_group'] in selected_groups
+        if row['group_code'] in selected_groups
+        or (
+            not row['approved_correction']
+            and row['attended_group'] in selected_groups
         )
-
     ]
-
 # ==========================================
 # DEVICE MATCH DETECTION
 # ==========================================
@@ -1489,12 +1473,8 @@ def export_workbook(
 
         ).strip().lower()
 
-        approved_correction = (
-
-            correction == 'approved'
-
-            and row['recorded'] is not None
-
+        approved_correction = bool(
+            row['approved_correction']
         )
 
         if row['revoked']:
