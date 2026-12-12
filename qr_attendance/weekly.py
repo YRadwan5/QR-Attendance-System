@@ -479,7 +479,31 @@ def migrate(c):
         WHERE s.week IS NOT NULL
 
     """)
+    # Preserve original attendance when revoked.
 
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS attendance_revocations (
+
+            session INTEGER NOT NULL,
+
+            student INTEGER NOT NULL,
+
+            reviewer INTEGER NOT NULL,
+
+            reason TEXT NOT NULL,
+
+            revoked_at INTEGER NOT NULL,
+
+            PRIMARY KEY(session, student),
+
+            FOREIGN KEY(session, student)
+
+                REFERENCES attendance(session, student)
+
+                ON DELETE CASCADE
+
+        )
+    """)
     # Database indexes.
 
     indexes = (
@@ -730,27 +754,42 @@ def start_group(
         raise ValueError(
             "Start a weekly session first."
         )
-
-    now = int(time.time())
-
-    # Close any previous active QR for this group only.
-
-    c.execute("""
-
-        UPDATE sessions
-
-        SET active=0
-
+    valid_group = c.execute("""
+        SELECT 1
+        FROM week_roster
         WHERE week=?
-
         AND group_code=?
-
-        AND active=1
-
+        LIMIT 1
     """, (
         week["id"],
         group
-    ))
+    )).fetchone()
+
+    if not valid_group:
+        raise ValueError(
+            f"Group {group} does not exist "
+            "in this weekly roster."
+        )
+    now = int(time.time())
+
+    # Prevent duplicate group sessions within the same week.
+
+    existing = c.execute("""
+        SELECT 1
+        FROM sessions
+        WHERE week=?
+        AND group_code=?
+        LIMIT 1
+    """, (
+        week["id"],
+        group
+    )).fetchone()
+
+    if existing:
+        raise ValueError(
+            f"A session for {group} has already been "
+            "created this week."
+        )
 
     session_id = c.execute("""
 
@@ -1164,7 +1203,22 @@ def history(c, student):
 
                 LIMIT 1
 
-            ) AS correction
+                        ) AS correction,
+
+            EXISTS (
+
+                SELECT 1
+
+                FROM attendance_revocations ar
+
+                JOIN sessions s
+                    ON s.id=ar.session
+
+                WHERE s.week=w.id
+
+                AND ar.student=e.student
+
+            ) AS revoked
 
         FROM week_roster e
 
@@ -1778,9 +1832,15 @@ def record_audit(
         action or "unknown"
     ).strip()[:100]
 
+    target_limit = (
+        1500
+        if action == "revoke_attendance"
+        else 250
+    )
+
     target = str(
         target or ""
-    ).strip()[:250]
+    ).strip()[:target_limit]
 
     if action in (
 
@@ -2966,3 +3026,389 @@ def cleanup_audit_log(c):
             WHERE id=1
 
         """)
+
+def revoke_attendance(
+    c,
+    instructor,
+    course,
+    week,
+    student_id,
+    reason,
+    expected_session,
+    expected_student
+):
+
+    reason = str(reason or "").strip()
+
+    if not 1 <= len(reason) <= 1000:
+
+        raise ValueError(
+            "A valid revocation reason is required."
+        )
+
+    result = lookup_attendance(
+        c,
+        instructor,
+        course,
+        week,
+        student_id
+    )
+
+    if result["status"] == "Revoked":
+
+        raise ValueError(
+            "Attendance has already been revoked."
+        )
+
+    if result["status"] != "Present":
+
+        raise ValueError(
+            "No attendance record found "
+            "for this student in the selected week."
+        )
+
+    if (
+
+        result["session"] != str(expected_session)
+
+        or result["student"] != str(expected_student)
+
+    ):
+
+        raise ValueError(
+            "Attendance record has changed. "
+            "Search for the student again."
+        )
+
+    c.execute("""
+
+        INSERT INTO attendance_revocations(
+
+            session,
+
+            student,
+
+            reviewer,
+
+            reason,
+
+            revoked_at
+
+        )
+
+        VALUES (?, ?, ?, ?, ?)
+
+    """, (
+
+        expected_session,
+
+        expected_student,
+
+        instructor,
+
+        reason,
+
+        int(time.time())
+
+    ))
+
+    return result
+
+# =========================================================
+# V6 — DYNAMIC COURSE GROUPS
+# =========================================================
+
+def available_session_groups(c, course):
+
+    rows = c.execute("""
+
+        SELECT DISTINCT r.group_code
+
+        FROM week_roster r
+
+        JOIN weeks w
+            ON w.id=r.week
+
+        WHERE w.course=?
+
+        AND w.closed IS NULL
+
+        AND r.group_code<>''
+
+        AND NOT EXISTS (
+
+            SELECT 1
+
+            FROM sessions s
+
+            WHERE s.week=w.id
+
+            AND s.group_code=r.group_code
+
+        )
+
+        ORDER BY r.group_code
+
+    """, (
+        course,
+    )).fetchall()
+
+    return [
+        row["group_code"]
+        for row in rows
+    ]
+
+
+def available_report_groups(c, course):
+
+    rows = c.execute("""
+
+        SELECT u.group_code AS group_code
+
+        FROM enrollments e
+
+        JOIN users u
+            ON u.id=e.student
+
+        WHERE e.course=?
+
+        AND u.group_code<>''
+
+        UNION
+
+        SELECT r.group_code
+
+        FROM week_roster r
+
+        JOIN weeks w
+            ON w.id=r.week
+
+        WHERE w.course=?
+
+        AND r.group_code<>''
+
+        UNION
+
+        SELECT s.group_code
+
+        FROM sessions s
+
+        JOIN attendance a
+            ON a.session=s.id
+
+        WHERE s.course=?
+
+        AND s.group_code<>''
+
+        ORDER BY group_code
+
+    """, (
+        course,
+        course,
+        course
+    )).fetchall()
+
+    return [
+        row["group_code"]
+        for row in rows
+    ]
+
+# =========================================================
+# V6 — ATTENDANCE LOOKUP
+# =========================================================
+
+def lookup_attendance(
+    c,
+    instructor,
+    course,
+    week,
+    student_id
+):
+
+    authorized = c.execute("""
+
+        SELECT 1
+
+        FROM course_instructors
+
+        WHERE course=?
+
+        AND instructor=?
+
+    """, (
+        course,
+        instructor
+    )).fetchone()
+
+    if not authorized:
+
+        raise ValueError(
+            "Course not found or access denied."
+        )
+
+    valid_week = c.execute("""
+
+        SELECT 1
+
+        FROM weeks
+
+        WHERE id=?
+
+        AND course=?
+
+    """, (
+        week,
+        course
+    )).fetchone()
+
+    if not valid_week:
+
+        raise ValueError(
+            "Weekly session not found."
+        )
+
+    row = c.execute("""
+
+        SELECT
+
+            u.id AS student,
+
+            u.name,
+
+            u.student_id,
+
+            w.closed,
+
+            s.id AS session,
+
+            s.group_code AS attended_group,
+
+            a.recorded,
+
+            EXISTS (
+
+                SELECT 1
+
+                FROM attendance_revocations ar
+
+                JOIN sessions rs
+                    ON rs.id=ar.session
+
+                WHERE rs.week=w.id
+
+                AND ar.student=u.id
+
+            ) AS revoked
+
+        FROM week_roster r
+
+        JOIN weeks w
+            ON w.id=r.week
+
+        JOIN users u
+            ON u.id=r.student
+
+        LEFT JOIN sessions s
+
+            ON s.week=w.id
+
+            AND s.id=(
+
+                SELECT a2.session
+
+                FROM attendance a2
+
+                JOIN sessions s2
+                    ON s2.id=a2.session
+
+                WHERE s2.week=w.id
+
+                AND a2.student=u.id
+
+                ORDER BY a2.recorded, a2.session
+
+                LIMIT 1
+
+            )
+
+        LEFT JOIN attendance a
+
+            ON a.session=s.id
+
+            AND a.student=u.id
+
+        WHERE w.id=?
+
+        AND w.course=?
+
+        AND u.student_id=?
+
+        AND u.role='student'
+
+        LIMIT 1
+
+    """, (
+        week,
+        course,
+        student_id
+    )).fetchone()
+
+    if not row:
+
+        return {
+
+            "status": "Not Found",
+
+            "message":
+                "Student not found in this weekly roster."
+
+        }
+
+    if row["revoked"]:
+
+        status = "Revoked"
+
+    elif row["recorded"] is not None:
+
+        status = "Present"
+
+    elif row["closed"] is None:
+
+        status = "Pending"
+
+    else:
+
+        status = "Absent"
+
+    recorded = None
+
+    if row["recorded"] is not None:
+
+        recorded = datetime.fromtimestamp(
+            row["recorded"],
+            CAIRO
+        ).strftime(
+            "%d %b %Y | %I:%M %p"
+        )
+
+    return {
+
+        "student": str(row["student"]),
+
+        "student_id": row["student_id"],
+
+        "name": row["name"],
+
+        "session": (
+            str(row["session"])
+            if row["session"] is not None
+            else None
+        ),
+
+        "attended_group": row["attended_group"],
+
+        "recorded": recorded,
+
+        "status": status
+
+    }

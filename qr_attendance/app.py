@@ -436,6 +436,7 @@ class SecurityMiddleware:
                 "/action",
                 "/scan",
                 "/student-lookup",
+                "/attendance-lookup",
                 "/student-import/preview",
                 "/student-import/commit"
         )
@@ -492,6 +493,7 @@ class SecurityMiddleware:
 
             elif request.url.path in (
                 "/student-lookup",
+                "/attendance-lookup",
                 "/student-import/preview",
                 "/student-import/commit"
             ):
@@ -1862,6 +1864,32 @@ def checkin(
             "Attendance is restricted to this group."
         )
 
+    revoked = c.execute("""
+
+        SELECT 1
+
+        FROM attendance_revocations ar
+
+        JOIN sessions rs
+            ON rs.id=ar.session
+
+        WHERE rs.week=?
+
+        AND ar.student=?
+
+        LIMIT 1
+
+    """, (
+        s["week"],
+        u["id"]
+    )).fetchone()
+
+    require(
+        not revoked,
+        "Your attendance for this week "
+        "has been revoked by the instructor."
+    )
+
     existing = c.execute("""
 
         SELECT 1
@@ -1956,6 +1984,22 @@ def dashboard(
         """, (
             uid,
         )).fetchall()
+
+        data["session_groups"] = {
+            co["id"]: weekly.available_session_groups(
+                c,
+                co["id"]
+            )
+            for co in data["courses"]
+        }
+
+        data["report_groups"] = {
+            co["id"]: weekly.available_report_groups(
+                c,
+                co["id"]
+            )
+            for co in data["courses"]
+        }
 
         data["teachers"] = c.execute("""
 
@@ -2783,6 +2827,92 @@ async def student_lookup(r: Request):
             headers={"Retry-After": "2"}
         )
 
+
+
+# =========================================================
+# V6 — ATTENDANCE LOOKUP
+# =========================================================
+
+@app.post("/attendance-lookup")
+async def attendance_lookup(r: Request):
+
+    try:
+
+        async with r.form(
+            max_files=0,
+            max_fields=5,
+            max_part_size=4096
+        ) as form:
+
+            course = number(form, "course")
+
+            week = number(form, "week")
+
+            student_id = field(
+                form,
+                "student_id",
+                60
+            )
+
+            csrf = str(
+                form.get("csrf", "")
+            )
+
+        def lookup():
+
+            with db() as c:
+
+                u = user(c, r)
+
+                require(
+                    u and u["role"] == "instructor",
+                    "Access denied."
+                )
+
+                require(
+                    secure_compare(csrf, u["csrf"]),
+                    "Invalid request."
+                )
+
+                own(c, u, course)
+
+                return weekly.lookup_attendance(
+                    c,
+                    u["id"],
+                    course,
+                    week,
+                    student_id
+                )
+
+        result = await run_in_threadpool(lookup)
+
+        return JSONResponse(result)
+
+    except ValueError as e:
+
+        message = str(e)
+
+        return JSONResponse(
+            {"message": message},
+            status_code=(
+                403 if message in (
+                    "Access denied.",
+                    "Invalid request.",
+                    "Course not found or access denied."
+                ) else 400
+            )
+        )
+
+    except sqlite3.OperationalError:
+
+        return JSONResponse(
+            {
+                "message":
+                    "Server busy. Try again."
+            },
+            status_code=503,
+            headers={"Retry-After": "2"}
+        )
 
 # =========================================================
 # BULK STUDENT IMPORT
@@ -4664,6 +4794,32 @@ def process_action(r: Request, f):
                     "Wait until the weekly session ends."
                 )
 
+                revoked = c.execute("""
+
+                    SELECT 1
+
+                    FROM attendance_revocations ar
+
+                    JOIN sessions rs
+                        ON rs.id=ar.session
+
+                    WHERE rs.week=?
+
+                    AND ar.student=?
+
+                    LIMIT 1
+
+                """, (
+                    s["week"],
+                    uid
+                )).fetchone()
+
+                require(
+                    not revoked,
+                    "Attendance revoked by the instructor "
+                    "is not eligible for a correction request."
+                )
+
                 existing = c.execute("""
 
                     SELECT 1
@@ -4737,6 +4893,63 @@ def process_action(r: Request, f):
             # ---------------------------------------------
             # DECIDE CORRECTION
             # ---------------------------------------------
+            elif a == "revoke_attendance":
+
+                require(
+                    role == "instructor",
+                    "Access denied."
+                )
+
+                co = number(f, "course")
+
+                own(c, u, co)
+
+                wid = number(f, "week")
+
+                student_id = field(
+                    f,
+                    "student_id",
+                    60
+                )
+
+                reason = field(
+                    f,
+                    "reason",
+                    1000
+                )
+
+                expected_session = number(
+                    f,
+                    "expected_session"
+                )
+
+                expected_student = number(
+                    f,
+                    "expected_student"
+                )
+
+                student = weekly.revoke_attendance(
+                    c,
+                    uid,
+                    co,
+                    wid,
+                    student_id,
+                    reason,
+                    expected_session,
+                    expected_student
+                )
+
+                msg = (
+                    f"Attendance revoked successfully "
+                    f"for {student['name']}. "
+                    "Student marked as absent."
+                )
+
+                audit_target = (
+                    f"Course {co}, week {wid}, "
+                    f"student {student_id}, "
+                    f"reason: {reason}"
+                )
 
             elif a == "decide":
 
@@ -4902,6 +5115,7 @@ def process_action(r: Request, f):
                 "finish_week",
                 "decide",
                 "correction",
+                "revoke_attendance",
                 "profile"
             }:
 
@@ -5465,11 +5679,31 @@ def export(
 
         try:
 
+            groups = reports.normalize_report_groups(
+                r.query_params.getlist("groups")
+            )
+
+            available = set(
+                weekly.available_report_groups(
+                    c,
+                    course
+                )
+            )
+
+            require(
+                all(
+                    group in available
+                    for group in groups
+                ),
+                "Invalid group for this course."
+            )
+
             content, header = reports.export_workbook(
                 c,
                 course,
                 start,
-                end
+                end,
+                groups
             )
 
         except ValueError as e:

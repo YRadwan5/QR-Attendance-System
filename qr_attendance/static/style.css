@@ -877,3 +877,77 @@ tr.status-pending td {
     }
 
 }
+
+/* ==========================================
+   V6 — GROUP SELECTION AND ATTENDANCE REVOCATION
+   ========================================== */
+
+[data-v6-group-form],
+[data-v6-revoke-form] {
+    min-width: 0;
+}
+
+[data-v6-revoke-form] {
+    background: #f8fafc;
+    border: 1px solid #dae2ec;
+    border-radius: 10px;
+    padding: 14px;
+    margin-top: 16px;
+}
+
+[data-v6-group-status],
+[data-v6-revoke-status] {
+    background: #eef5fb;
+    border: 1px solid #d5e3f0;
+    border-radius: 8px;
+    color: #17334d;
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    margin: 0;
+}
+
+[data-v6-group-status]:empty,
+[data-v6-revoke-status]:empty {
+    display: none;
+}
+
+[data-v6-revoke-form] textarea {
+    min-height: 90px;
+    resize: vertical;
+}
+
+[data-v6-group-submit],
+[data-v6-revoke-submit],
+[data-v6-revoke-lookup] {
+    min-height: 44px;
+}
+
+.export-form select[multiple] {
+    min-height: 115px;
+    max-width: 100%;
+    background: #f8fafc;
+}
+
+.export-form select[multiple] option {
+    padding: 8px 10px;
+}
+
+.export-form select[multiple] option:checked {
+    background: #176d69;
+    color: white;
+}
+
+@media (max-width: 480px) {
+
+    [data-v6-revoke-form] {
+        padding: 12px;
+    }
+
+    [data-v6-group-status],
+    [data-v6-revoke-status] {
+        font-size: 12px;
+    }
+
+}

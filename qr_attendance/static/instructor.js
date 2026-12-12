@@ -3004,3 +3004,306 @@
     });
 
 })();
+
+
+
+// =========================================================
+// V6 — GROUP SELECTION AND ATTENDANCE REVOCATION
+// =========================================================
+
+(() => {
+
+    document.querySelectorAll("[data-v6-group-form]").forEach(form => {
+
+        const course = form.elements.course;
+
+        const group = form.querySelector("[data-v6-group]");
+
+        const submit = form.querySelector("[data-v6-group-submit]");
+
+        const status = form.querySelector("[data-v6-group-status]");
+
+        const source = form.querySelector("[data-v6-group-options]");
+
+        if (!course || !group || !submit || !status || !source) return;
+
+        function updateGroups() {
+
+            group.replaceChildren(
+                new Option("Select an available group", "")
+            );
+
+            const groups = [...new Set(
+                [...source.querySelectorAll("[data-course][data-group]")]
+                    .filter(item => item.dataset.course === course.value)
+                    .map(item => item.dataset.group)
+                    .filter(value =>
+                        /^G[1-9][0-9]{0,2}-[1-9][0-9]{0,2}$/.test(value)
+                    )
+            )];
+
+            for (const value of groups) {
+
+                group.add(new Option(value, value));
+
+            }
+
+            group.disabled = !groups.length;
+
+            submit.disabled = true;
+
+            status.textContent = groups.length
+                ? ""
+                : "No available groups. Start a week or check existing group sessions.";
+
+        }
+
+        course.addEventListener("change", updateGroups);
+
+        group.addEventListener("change", () => {
+
+            submit.disabled = group.disabled || !group.value;
+
+        });
+
+        form.addEventListener("submit", event => {
+
+            if (group.disabled || !group.value) {
+
+                event.preventDefault();
+
+            }
+
+        });
+
+        updateGroups();
+
+    });
+
+
+    // =====================================================
+    // ATTENDANCE REVOCATION
+    // =====================================================
+
+    document.querySelectorAll("[data-v6-revoke-form]").forEach(form => {
+
+        const student = form.elements.student_id;
+
+        const reason = form.elements.reason;
+
+        const session = form.elements.expected_session;
+
+        const identity = form.elements.expected_student;
+
+        const course = form.elements.course;
+
+        const week = form.elements.week;
+
+        const csrf = form.elements.csrf;
+
+        const lookup = form.querySelector("[data-v6-revoke-lookup]");
+
+        const status = form.querySelector("[data-v6-revoke-status]");
+
+        const submit = form.querySelector("[data-v6-revoke-submit]");
+
+        if (![student, reason, session, identity, course, week, csrf,
+              lookup, status, submit].every(Boolean)) return;
+
+        let generation = 0;
+
+        let controller = null;
+
+        let checked = "";
+
+        function reset() {
+
+            generation++;
+
+            if (controller) controller.abort();
+
+            controller = null;
+
+            checked = "";
+
+            session.value = "";
+
+            identity.value = "";
+
+            submit.disabled = true;
+
+            lookup.disabled = false;
+
+            status.textContent = "";
+
+        }
+
+        function updateSubmit() {
+
+            submit.disabled =
+                !checked ||
+                checked !== student.value.trim() ||
+                !session.value ||
+                !identity.value ||
+                !reason.value.trim();
+
+        }
+
+        student.addEventListener("input", reset);
+
+        reason.addEventListener("input", updateSubmit);
+
+        lookup.addEventListener("click", async () => {
+
+            reset();
+
+            const key = student.value.trim();
+
+            if (!key) {
+
+                status.textContent = "Enter a student ID.";
+
+                return;
+
+            }
+
+            const current = generation;
+
+            const request = new AbortController();
+
+            controller = request;
+
+            const timeout = setTimeout(
+                () => request.abort(),
+                8000
+            );
+
+            lookup.disabled = true;
+
+            status.textContent = "Searching for attendance...";
+
+            const data = new FormData();
+
+            data.set("course", course.value);
+
+            data.set("week", week.value);
+
+            data.set("csrf", csrf.value);
+
+            data.set("student_id", key);
+
+            try {
+
+                const response = await fetch("/attendance-lookup", {
+
+                    method: "POST",
+
+                    credentials: "same-origin",
+
+                    cache: "no-store",
+
+                    body: data,
+
+                    signal: request.signal
+
+                });
+
+                const result = await response.json();
+
+                if (
+                    current !== generation ||
+                    student.value.trim() !== key
+                ) return;
+
+                if (!response.ok) {
+
+                    throw new Error(
+                        result.message || "Attendance lookup failed."
+                    );
+
+                }
+
+                if (result.status !== "Present") {
+
+                    status.textContent = result.name
+                        ? `${result.name} | ${result.status || "No attendance record"}`
+                        : (result.message || "No attendance record found.");
+
+                    return;
+
+                }
+
+                const sessionId = String(result.session ?? "");
+
+                const studentId = String(result.student ?? "");
+
+                if (
+                    !/^[1-9][0-9]*$/.test(sessionId) ||
+                    !/^[1-9][0-9]*$/.test(studentId) ||
+                    !result.name
+                ) {
+
+                    throw new Error("Invalid attendance record.");
+
+                }
+
+                checked = key;
+
+                session.value = sessionId;
+
+                identity.value = studentId;
+
+                status.textContent =
+                    `${result.name} | ID: ${result.student_id || key} | Present`
+                    + (result.attended_group
+                        ? ` | Group: ${result.attended_group}`
+                        : "")
+                    + (result.recorded
+                        ? ` | ${result.recorded}`
+                        : "");
+
+                updateSubmit();
+
+            } catch (error) {
+
+                if (current !== generation) return;
+
+                status.textContent = error.name === "AbortError"
+                    ? "Request timed out. Please try again."
+                    : (error.message || "Attendance lookup failed.");
+
+            } finally {
+
+                clearTimeout(timeout);
+
+                if (current === generation) {
+
+                    controller = null;
+
+                    lookup.disabled = false;
+
+                }
+
+            }
+
+        });
+
+        form.addEventListener("submit", event => {
+
+            updateSubmit();
+
+            if (submit.disabled) {
+
+                event.preventDefault();
+
+                event.stopImmediatePropagation();
+
+            }
+
+        }, true);
+
+        reset();
+
+    });
+
+})();

@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>QR Attendance System</title>
-    <link rel="stylesheet" href="/static/style.css?v=5">
+    <link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 
 <body>
@@ -1337,7 +1337,8 @@
                     <h2>Start Group QR</h2>
 
                     <form method="post"
-                          action="{{ instructor_action_url }}">
+                          action="{{ instructor_action_url }}"
+                          data-v6-group-form>
 
                         {{ action('session') }}
 
@@ -1348,13 +1349,11 @@
                         </label>
 
                         <label>
-                            Group (G + Numbers)
+                            Group
 
-                            <input name="group"
-                                   placeholder="1-2"
-                                   maxlength="8"
-                                   pattern="G?[1-9][0-9]{0,2}-[1-9][0-9]{0,2}"
-                                   required>
+                            <select name="group" data-v6-group required disabled>
+                                <option value="">Select an available group</option>
+                            </select>
                         </label>
 
                         <label>
@@ -1391,10 +1390,21 @@
                             all group QR codes.
                         </p>
 
-                        {{ submit_button(
-                            'Start Group QR',
-                            courses|length > 0
-                        ) }}
+                        <p data-v6-group-status role="status" aria-live="polite"></p>
+
+                        <button type="submit" data-v6-group-submit disabled>
+                            Start Group QR
+                        </button>
+
+                        <div data-v6-group-options hidden>
+                            {% for course_id, groups in session_groups|default({})|items %}
+                                {% for group in groups %}
+                                    <span data-course="{{ course_id }}" data-group="{{ group }}"></span>
+                                {% endfor %}
+                            {% endfor %}
+                        </div>
+
+                        <noscript><p>Enable JavaScript to select a group.</p></noscript>
 
                     </form>
 
@@ -1465,6 +1475,31 @@
                             </form>
 
                         {% endif %}
+
+                        <details>
+                            <summary>Revoke Student Attendance</summary>
+                            <form method="post" action="{{ instructor_action_url }}"
+                                  data-v6-revoke-form
+                                  data-confirm="Revoke this student's attendance for this week?">
+                                {{ action('revoke_attendance') }}
+                                <input type="hidden" name="course" value="{{ w.course }}">
+                                <input type="hidden" name="week" value="{{ w.id }}">
+                                <label>
+                                    Student ID
+                                    <input name="student_id" maxlength="60" autocomplete="off" required>
+                                </label>
+                                <button type="button" class="secondary" data-v6-revoke-lookup>Find Attendance</button>
+                                <p data-v6-revoke-status role="status" aria-live="polite"></p>
+                                <input type="hidden" name="expected_session" value="">
+                                <input type="hidden" name="expected_student" value="">
+                                <label>
+                                    Reason for Revocation
+                                    <textarea name="reason" maxlength="1000" required></textarea>
+                                </label>
+                                <button type="submit" class="danger" data-v6-revoke-submit disabled>Revoke Attendance</button>
+                                <noscript><p>Enable JavaScript to verify the attendance record.</p></noscript>
+                            </form>
+                        </details>
 
                         {% for s in sessions if s.week == w.id %}
 
@@ -1905,6 +1940,16 @@
                                        name="end">
                             </label>
 
+                            <label>
+                                Groups
+                                <select name="groups" multiple size="4">
+                                    {% for group in (report_groups|default({})).get(c.id, []) %}
+                                        <option value="{{ group }}">{{ group }}</option>
+                                    {% endfor %}
+                                </select>
+                            </label>
+                            <p class="import-note">Leave all groups unselected to export all groups. Select one or more to filter the report. Dates refer to the weekly session start date.</p>
+
                             <button type="submit">
 
                                 Export Excel (.xlsx)
@@ -2191,7 +2236,9 @@
                         {% for x in history %}
 
                             {% set status =
-                                'Present'
+                                'Absent'
+                                if x.revoked|default(false)
+                                else 'Present'
                                 if x.recorded is not none
                                 else 'Pending'
                                 if x.closed is none
@@ -2214,7 +2261,7 @@
 
                                 <td>
 
-                                    {% if x.correction == 'approved' %}
+                                    {% if x.correction == 'approved' and not x.revoked|default(false) %}
 
                                         Correction Approved
 
@@ -2231,7 +2278,7 @@
                                 </td>
 
                                 <td>
-                                    {{ x.correction or '—' }}
+                                    {{ 'Revoked' if x.revoked|default(false) else (x.correction or '—') }}
                                 </td>
 
                             </tr>
@@ -2521,7 +2568,7 @@
 
     {% elif u.role == 'instructor' %}
 
-        <script src="/static/instructor.js?v=5" defer></script>
+        <script src="/static/instructor.js?v=6" defer></script>
 
     {% elif u.role == 'admin' %}
 

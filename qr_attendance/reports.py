@@ -291,6 +291,10 @@ def cairo_datetime(timestamp):
 
 def get_status(row):
 
+    if row['revoked']:
+
+        return 'Absent'
+
     if row['recorded'] is not None:
 
         return 'Present'
@@ -301,12 +305,11 @@ def get_status(row):
 
     return 'Absent'
 
-
 # ==========================================
 # SAFE DOWNLOAD FILENAME
 # ==========================================
 
-def download_filename(course_name, period):
+def download_filename(course_name, period, groups=None):
 
     name = clean_excel_text(course_name)
 
@@ -332,7 +335,13 @@ def download_filename(course_name, period):
 
         name = 'Course_' + name
 
-    return f'{name}_{period}.xlsx'
+    group_label = (
+        '_'.join(groups)
+        if groups
+        else 'All_Groups'
+    )
+
+    return f'{name}_{group_label}_{period}.xlsx'
 
 
 def content_disposition(filename):
@@ -362,9 +371,9 @@ def content_disposition(filename):
 # FETCH REPORT DATA
 # ==========================================
 
-def fetch_report_data(c, course, lo, hi):
+def fetch_report_data(c, course, lo, hi, groups=None):
 
-    return c.execute("""
+    rows = c.execute("""
 
         SELECT
 
@@ -385,61 +394,44 @@ def fetch_report_data(c, course, lo, hi):
             w.closed,
 
             (
-
                 SELECT MIN(a.recorded)
-
                 FROM attendance a
-
                 JOIN sessions s
                     ON s.id=a.session
-
                 WHERE s.week=w.id
-
                 AND a.student=u.id
-
             ) AS recorded,
 
             (
-
                 SELECT s.group_code
-
                 FROM attendance a
-
                 JOIN sessions s
                     ON s.id=a.session
-
                 WHERE s.week=w.id
-
                 AND a.student=u.id
-
-                ORDER BY
-
-                    a.recorded,
-
-                    a.session
-
+                ORDER BY a.recorded, a.session
                 LIMIT 1
-
             ) AS attended_group,
 
             (
-
                 SELECT cr.status
-
                 FROM corrections cr
-
                 JOIN sessions s
                     ON s.id=cr.session
-
                 WHERE s.week=w.id
-
                 AND cr.student=u.id
-
                 ORDER BY cr.id DESC
-
                 LIMIT 1
+            ) AS correction,
 
-            ) AS correction
+            EXISTS (
+                SELECT 1
+                FROM attendance_revocations ar
+                JOIN sessions s
+                    ON s.id=ar.session
+                WHERE s.week=w.id
+                AND ar.student=u.id
+            ) AS revoked
 
         FROM weeks w
 
@@ -469,6 +461,23 @@ def fetch_report_data(c, course, lo, hi):
         hi
     )).fetchall()
 
+    if not groups:
+
+        return rows
+
+    selected_groups = set(groups)
+
+    return [
+
+        row for row in rows
+
+        if (
+            row['group_code'] in selected_groups
+
+            or row['attended_group'] in selected_groups
+        )
+
+    ]
 
 # ==========================================
 # DEVICE MATCH DETECTION
@@ -810,11 +819,51 @@ def calculate_summary(rows):
 # EXPORT EXCEL WORKBOOK
 # ==========================================
 
+def normalize_report_groups(groups):
+
+    if not groups:
+
+        return []
+
+    if isinstance(groups, str):
+
+        groups = [groups]
+
+    normalized = set()
+
+    for value in groups:
+
+        value = str(value).strip().upper()
+
+        if not re.fullmatch(
+            r'G?[1-9][0-9]{0,2}-[1-9][0-9]{0,2}',
+            value
+        ):
+
+            raise ValueError('Invalid group.')
+
+        normalized.add(
+            'G' + value.removeprefix('G')
+        )
+
+    return sorted(
+
+        normalized,
+
+        key=lambda group: tuple(
+            int(part)
+            for part in group[1:].split('-')
+        )
+
+    )
+
+
 def export_workbook(
     c,
     course,
     start='',
-    end=''
+    end='',
+    groups=None
 ):
 
     if (
@@ -858,11 +907,14 @@ def export_workbook(
             'Course not found.'
         )
 
+    groups = normalize_report_groups(groups)
+
     rows = fetch_report_data(
         c,
         course,
         lo,
-        hi
+        hi,
+        groups
     )
 
     device_matches = fetch_device_matches(
@@ -873,8 +925,9 @@ def export_workbook(
     )
 
     filename = download_filename(
-        co['name'],
-        period
+        co['code'],
+        period,
+        groups
     )
 
     counts, rate = calculate_summary(rows)
@@ -885,7 +938,7 @@ def export_workbook(
 
         for row in rows
 
-        if get_status(row) == 'Present'
+        if (get_status(row) == 'Present' or row['revoked'])
 
         and (
 
@@ -1168,6 +1221,7 @@ def export_workbook(
         TOTAL_COLUMNS,
         (
             f"{co['code']} | Attendance Report | "
+            f"{', '.join(groups) if groups else 'All Groups'} | "
             f"{display_period} | Cairo Time"
         ),
         'F1F5F9',
@@ -1388,15 +1442,19 @@ def export_workbook(
 
             correction == 'approved'
 
-            and status == 'Present'
+            and row['recorded'] is not None
 
         )
+
+        if row['revoked']:
+
+            correction = 'revoked'
 
         attended_group = ''
 
         if (
 
-            status == 'Present'
+            (status == 'Present' or row['revoked'])
 
             and not approved_correction
 
@@ -1416,7 +1474,7 @@ def export_workbook(
 
         device_match = None
 
-        if status == 'Present':
+        if status == 'Present' or row['revoked']:
 
             device_match = device_matches.get((
 
@@ -1582,7 +1640,7 @@ def export_workbook(
 
         row_font = fonts[status]
 
-        if device_match:
+        if device_match and status == 'Present':
 
             row_fill = device_fills[
                 device_match['color']
@@ -1646,6 +1704,10 @@ def export_workbook(
                 i,
                 10
             )
+
+            device_cell.fill = device_fills[
+                device_match['color']
+            ]
 
             device_cell.font = (
 
